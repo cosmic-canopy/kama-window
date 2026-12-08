@@ -830,3 +830,12 @@ Wayland, Cocoa). kama reviewed this list on 2026-11-08 (`../kama-notes-for-kyote
 
 On Windows, drive kama from msys2 UCRT64 (kama's `docs/platforms/windows.md`). Where `kama` is not on the `PATH`, use
 `../kama/out/UCRT64-x86_64/kama.exe`.
+
+**CI runs the gate** (`.github/workflows/ci.yml`) on GitHub's hosted runners, Linux, Windows and macOS, on `main`'s
+newest commit, a newer push cancelling the run before it, and a change to docs alone, but the roadmap, running nothing.
+It builds the kama `.kama-version` pins, and no other, cached by its commit. The pinned browsers are fetched by
+`tools/fetch-browsers.sh` (kyoten's), and Edge and Chrome as installed are left out (`KAMA_BROWSERS_INSTALLED=0`), since
+they run on a real GPU, which a hosted runner has none of. On Linux the gate runs under Xvfb, so a window opens. Each
+FAIL line is an annotation carrying the output after it (`.github/annotate.awk`, kyoten's). A bump is a commit of its
+own, made with the gate green on the new compiler, that moves the pin and raises every manifest's `"kama"` minimum to it
+(kyoten's web-and-native.md § Decided, 2026-12-08).
