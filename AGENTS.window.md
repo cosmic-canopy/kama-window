@@ -837,8 +837,10 @@ It builds the kama `.kama-version` pins, and no other, cached by its commit. The
 alone, as kyoten's do (its web-and-native.md § Decided, 2026-12-08, question 14): `KAMA_BROWSER_LEGS`, read by
 `tools/browsers.mjs`, is `1` there, failing a leg the gate would skip, and `0` on Linux and Windows, leaving each out
 with a skip line; unset, a machine runs the browsers it has. There the pinned browsers are fetched by
-`tools/fetch-browsers.sh` (kyoten's), into the folder `tools/browsers.mjs dir` names, and Edge and Chrome as installed
-are left out (`KAMA_BROWSERS_INSTALLED=0`), since they run on a real GPU, which a hosted runner has none of. On Linux the
+`tools/fetch-browsers.sh` (kyoten's), into the folder `tools/browsers.mjs dir` names, the pinned Firefox with a policy
+against updating itself, and refused once it is no longer the pinned version, which a policy cannot undo (kyoten's
+KYR-13, 2026-12-09: on macOS's runner a fresh 160.0 updated itself during a run, and kyoten's Windows machine's had
+become 161.0.1); and Edge and Chrome as installed are left out (`KAMA_BROWSERS_INSTALLED=0`), since they run on a real GPU, which a hosted runner has none of. On Linux the
 gate runs under Xvfb, so a window opens. Off Win32, the cases that drive a window by a Win32 message skip, each saying
 so, until WIN-12, and on Windows a native run that skips one fails. Every failure is a FAIL line (`must`, `logged`,
 `buildFailed`), and each is an annotation carrying the output after it (`.github/annotate.awk`, kyoten's). A line is
