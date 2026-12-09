@@ -12,6 +12,11 @@
 
 **Next id: WIN-29**
 
+**Several machines work this list,** as kama's and kyoten's (the owner, 2026-12-08: "claiming tasks before
+pushing. We have been doing that on kama"). A row one of them is building starts with *Claimed: <machine>,
+<date>*, pushed before the work starts; the others leave it alone, and the claim goes when the row ships or is
+released.
+
 **The goal is the browser's platform APIs, native at parity** ([AGENTS.window.md](AGENTS.window.md#what-this-is)): what
 a page can do with a canvas, a program can do with a window on every platform.
 
