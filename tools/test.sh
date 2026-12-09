@@ -5,11 +5,13 @@
 # (AGENTS.window.md item 10): under `kama run --target WASM` in Edge and Chrome as installed and in the pinned Firefox,
 # skipping what needs the driver, and under tools/webtest.mjs, the driver, with `--driver`, in the pinned Chrome for
 # Testing (KAMA_BROWSER names one). A release page's JS is held to Closure's renaming (tools/closure-names.mjs).
+# KAMA_BROWSER_LEGS=0 leaves the browser leg out, saying so, and =1 fails one it would skip, as CI's runners differ
+# (kyoten's web-and-native.md § Decided, 2026-12-08, question 14); unset, a machine runs the browsers it has.
 #
 #   tools/test.sh
 #
 # Run it from msys2 UCRT64 on Windows (bash -lic, so emcc and node are on PATH for the wasm leg), or any shell
-# elsewhere. Natively it opens a real window unless KAMA_WINDOW_NO_DISPLAY is set.
+# elsewhere. Natively it opens a real window unless KAMA_WINDOW_NO_DISPLAY is set. Every failure is a FAIL line.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -27,9 +29,39 @@ fi
 
 failed=0
 step() { echo; echo "== $*"; }
+# Every failure the gate meets is a FAIL line, which CI annotates as it is printed (.github/annotate.awk): kama's own
+# errors, a build's log and a program's crash print none. `must` runs a command the gate holds to pass and names it
+# when it does not; `logged` does that for a program whose output the gate reads after, printing it as it comes and
+# keeping it in a log; `buildFailed` shows a failed build's last lines, then names it. From kyoten's tools/test.sh.
+must() {
+    local what="$1"; shift
+    "$@" && return 0
+    echo "FAIL $what: exit $?"
+    failed=1
+}
+logged() {
+    local what="$1" log="$2" status=0; shift 2
+    "$@" 2>&1 | tee "$log" || status="${PIPESTATUS[0]}"
+    if [ "$status" != 0 ]; then echo "FAIL $what: exit $status"; failed=1; fi
+}
+buildFailed() {
+    local what="$1" log="$2"
+    tail -n 20 "$log"
+    echo "FAIL $what did not build: its log is $log"
+    failed=1
+}
+# `quiet` runs a command with its output dropped, so a FAIL line `must` prints for it is not.
+quiet() { "$@" > /dev/null; }
+gateCase() {
+    local name="$1" want="$2" got="$3"
+    if [ "$got" = "$want" ]; then echo "ok   gate: $name"
+    else echo "FAIL gate: $name: said '$got', where '$want'"; failed=1; fi
+}
 # A browser run, bounded where `timeout` exists: `kama run` has no time limit, and a browser that never asks for the page
 # waits for ever (kyoten's KY-53).
 bounded() { if command -v timeout >/dev/null 2>&1; then timeout 300 "$@"; else "$@"; fi; }
+wasm=0
+if command -v emcc >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then wasm=1; fi
 mkdir -p tests/out
 
 # Every leg runs a debug build and a release build, natively and on the web (kyoten's rendering.md § Decided,
@@ -59,13 +91,62 @@ closured() {
     fi
 }
 
+# On Windows a native run skips nothing: each case that drives a window by a Win32 message, or reads SDL's virtual pad,
+# skips off Windows alone (WIN-12), saying so, so one skipped here never ran. KAMA_WINDOW_NO_DISPLAY's skips are a
+# runner's choice.
+win32Ran() {
+    local log="$1" leg="$2" skipped
+    case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) ;; *) return 0 ;; esac
+    skipped="$(tr -d '\r' < "$log" | grep '^skip ' | grep -v 'KAMA_WINDOW_NO_DISPLAY' || true)"
+    if [ -n "$skipped" ]; then
+        echo "FAIL $leg skipped a case on Windows, where only another system's skip:"
+        echo "$skipped"
+        failed=1
+    else
+        echo "ok   $leg skipped nothing on Windows"
+    fi
+}
+
+step "the gate's own verdicts, crafted"
+gateCase "a command that passes says nothing" "failed=0" "$(failed=0; must "a pass" true; echo "failed=$failed")"
+gateCase "a command that fails is named with its exit status, and the gate goes on" \
+    "FAIL a refusal: exit 3"$'\n'"failed=1" "$(failed=0; must "a refusal" sh -c 'exit 3'; echo "failed=$failed")"
+gateCase "a quiet command's output is dropped, and its failure still named" \
+    "FAIL a quiet refusal: exit 4"$'\n'"failed=1" \
+    "$(failed=0; must "a quiet refusal" quiet sh -c 'echo said; exit 4'; echo "failed=$failed")"
+gateCase "a logged program is printed as it runs and kept in its log" "said"$'\n'"said"$'\n'"failed=0" \
+    "$(failed=0; logged "a pass" tests/out/crafted-run.log echo said; cat tests/out/crafted-run.log; echo "failed=$failed")"
+gateCase "a logged program that fails is named with its own exit status, after its output" \
+    "said"$'\n'"FAIL a crash: exit 134"$'\n'"said"$'\n'"failed=1" \
+    "$(failed=0; logged "a crash" tests/out/crafted-run.log sh -c 'echo said; exit 134'
+       cat tests/out/crafted-run.log; echo "failed=$failed")"
+printf 'line %s\n' 1 2 3 > tests/out/crafted-build.log
+gateCase "a failed build shows its log's end, then is named, and the gate goes on" \
+    $'line 1\nline 2\nline 3\n'"FAIL the crafted program did not build: its log is tests/out/crafted-build.log"$'\n'"failed=1" \
+    "$(failed=0; buildFailed "the crafted program" tests/out/crafted-build.log; echo "failed=$failed")"
+printf 'ok   a\nskip a case (KAMA_WINDOW_NO_DISPLAY is set)\r\n' > tests/out/crafted-skips.log
+case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*)
+        gateCase "on Windows, a native run whose only skips are KAMA_WINDOW_NO_DISPLAY's ran every case" \
+            "ok   crafted skipped nothing on Windows"$'\n'"failed=0" \
+            "$(failed=0; win32Ran tests/out/crafted-skips.log crafted; echo "failed=$failed")"
+        printf 'skip the focus cases: only Win32 answers them\r\n' >> tests/out/crafted-skips.log
+        gateCase "on Windows, a native run that skips a case for another system fails, naming it" \
+            "FAIL crafted skipped a case on Windows, where only another system's skip:"$'\n'"skip the focus cases: only Win32 answers them"$'\n'"failed=1" \
+            "$(failed=0; win32Ran tests/out/crafted-skips.log crafted; echo "failed=$failed")" ;;
+    *)
+        printf 'skip the focus cases: only Win32 answers them\n' >> tests/out/crafted-skips.log
+        gateCase "off Windows, a skip for Win32 is the platform's" "failed=0" \
+            "$(failed=0; win32Ran tests/out/crafted-skips.log crafted; echo "failed=$failed")" ;;
+esac
+
 step "the roadmap"
-tools/check-roadmap.sh || failed=1
+must "tools/check-roadmap.sh" tools/check-roadmap.sh
 
 step "kama check"
-"$KAMA" check kama.json || failed=1
-"$KAMA" pkg install tests/kama.json > /dev/null
-"$KAMA" check tests/kama.json || failed=1
+must "kama check kama.json" "$KAMA" check kama.json
+must "kama pkg install tests/kama.json" quiet "$KAMA" pkg install tests/kama.json
+must "kama check tests/kama.json" "$KAMA" check tests/kama.json
 
 # The vendored SDL builds from its own tree (tools/vendor-sdl.sh): every header its sources reach under SDL3/ is one in
 # third_party/, never a system SDL's. A machine with msys2's sdl3 package found SDL_revision.h there, which SDL's CMake
@@ -118,27 +199,26 @@ for mode in debug release; do
     [ "$mode" = release ] && flag="--release"
     out="tests/out/native-$mode/windowtests$EXE"
     if "$KAMA" build tests/kama.json $flag -o "$out" > "tests/out/build-$mode.log" 2>&1; then
-        "$out" 2>&1 | tee "tests/out/native-$mode.log" || failed=1
+        logged "native, $mode" "tests/out/native-$mode.log" "$out"
         builtAs "tests/out/native-$mode.log" "$mode" "native, $mode"
+        win32Ran "tests/out/native-$mode.log" "native, $mode"
     else
-        tail -20 "tests/out/build-$mode.log"
-        failed=1
+        buildFailed "the tests program, native, $mode," "tests/out/build-$mode.log"
     fi
 done
 
 for mode in debug release; do
     step "wasm leg, $mode, under node"
-    if command -v emcc >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
+    if [ "$wasm" = 1 ]; then
         flag=""
         [ "$mode" = release ] && flag="--release"
         out="tests/out/wasm-$mode/windowtests.js"
         if "$KAMA" build tests/kama.json $flag --target WASM -o "$out" > "tests/out/build-wasm-$mode.log" 2>&1; then
-            KAMA_WINDOW_NO_DISPLAY=1 node "$out" 2>&1 | tee "tests/out/wasm-$mode.log" || failed=1
+            logged "the wasm leg, $mode" "tests/out/wasm-$mode.log" env KAMA_WINDOW_NO_DISPLAY=1 node "$out"
             builtAs "tests/out/wasm-$mode.log" "$mode" "the wasm leg, $mode"
             if [ "$mode" = release ]; then closured "$out" "the wasm leg, release"; fi
         else
-            tail -20 "tests/out/build-wasm-$mode.log"
-            failed=1
+            buildFailed "the tests program, wasm, $mode," "tests/out/build-wasm-$mode.log"
         fi
     else
         echo "skip no emcc or node on PATH (run from an interactive UCRT64 shell, bash -lic)"
@@ -149,7 +229,7 @@ done
 # dependency's C whether or not its kama is reached, so the C names nothing that lives only in the package's kama. Found
 # when an `expose fn` the C called was missing from kyoten's frame guard; natively, and for the web under node.
 step "a program that reaches none of the package links (tests/fixtures/unreached)"
-"$KAMA" pkg install tests/fixtures/unreached/kama.json > /dev/null
+must "kama pkg install tests/fixtures/unreached/kama.json" quiet "$KAMA" pkg install tests/fixtures/unreached/kama.json
 unreachedRan() {
     local log="$1" leg="$2"
     if tr -d '\r' < "$log" | grep -qx "unreached: linked"; then echo "ok   $leg: a program reaching none of the package links and runs"
@@ -183,7 +263,8 @@ fi
 step "the browsers the leg names (tools/browsers.mjs)"
 if command -v node >/dev/null 2>&1; then
     mkdir -p tests/out/browsers-none
-    said="$(KAMA_BROWSERS_INSTALLED=0 KAMA_BROWSERS=tests/out/browsers-none node tools/browsers.mjs run 2>/dev/null; echo "exit $?")"
+    said="$(unset KAMA_BROWSER KAMA_BROWSER_LEGS
+            KAMA_BROWSERS_INSTALLED=0 KAMA_BROWSERS=tests/out/browsers-none node tools/browsers.mjs run 2>/dev/null; echo "exit $?")"
     if [ "$said" = "exit 3" ]; then
         echo "ok   browsers: KAMA_BROWSERS_INSTALLED=0 names no browser as installed, so with none pinned it names none"
     else
@@ -193,67 +274,164 @@ if command -v node >/dev/null 2>&1; then
     if [ "${KAMA_BROWSERS_INSTALLED:-}" = 0 ]; then
         echo "skip Edge and Chrome as installed: KAMA_BROWSERS_INSTALLED=0, a runner with no GPU (kyoten's web-and-native.md § Decided, 2026-12-08)"
     fi
+    # tools/fetch-browsers.sh fills the folder tools/browsers.mjs reads, $KAMA_BROWSERS unset: under msys2 its $HOME
+    # is msys2's own, not the Windows profile node reads, and a fetch there was never found. $HOME is a crafted folder
+    # here, so the case holds whatever home the shell was started with; elsewhere node reads $HOME too.
+    samePath() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
+    pinned="$(unset KAMA_BROWSERS; HOME="$ROOT/tests/out/home" node tools/browsers.mjs dir 2>/dev/null | tr -d '\r' || true)"
+    gateCase "tools/browsers.mjs names the folder it reads the pinned browsers from" "a folder" "${pinned:+a folder}"
+    gateCase "tools/fetch-browsers.sh fills the folder tools/browsers.mjs reads" "$(samePath "$pinned")" \
+        "$(samePath "$(unset KAMA_BROWSERS; HOME="$ROOT/tests/out/home" tools/fetch-browsers.sh --dir 2>&1)")"
+    if command -v cygpath >/dev/null 2>&1; then
+        gateCase "under msys2, tools/fetch-browsers.sh writes that folder as msys2's tools take it" "/" \
+            "$(unset KAMA_BROWSERS; tools/fetch-browsers.sh --dir 2>&1 | cut -c1)"
+    fi
+else
+    echo "skip no node on PATH"
+fi
+
+# The browser legs, and what the gate says when one does not run (browserLegs, below): KAMA_BROWSER_LEGS=0 leaves each
+# out, saying so, as CI's Linux and Windows runners run; =1 fails a leg that would be skipped, as CI's macOS runner runs,
+# which holds them (kyoten's web-and-native.md § Decided, 2026-12-08, question 14); unset, each machine runs the
+# browsers it has. From kyoten's tools/test.sh, a leg here a list of tools/browsers.mjs: `run`, under `kama run`, and
+# `driver`, under tools/webtest.mjs. Held on a crafted folder with a pinned Firefox and Chrome for Testing in it, and on
+# an empty one.
+step "the browser legs switch (KAMA_BROWSER_LEGS, browserLegs), crafted"
+LEGS_LEFT_OUT="KAMA_BROWSER_LEGS=0, left out on this runner (kyoten's web-and-native.md § Decided, 2026-12-08)"
+# browserLegs <list> <leg>: $browsers is what tools/browsers.mjs names for the list, else empty, the gate saying why.
+browserLegs() {
+    local which="$1" leg="$2" said status=0
+    browsers=""
+    if ! command -v node >/dev/null 2>&1; then
+        if [ "${KAMA_BROWSER_LEGS:-}" = 1 ]; then echo "FAIL $leg: KAMA_BROWSER_LEGS=1, and there is no node on PATH"; failed=1
+        else echo "skip $leg: no node on PATH"; fi
+        return 0
+    fi
+    said="$(node tools/browsers.mjs "$which" 2> "tests/out/browsers-$which.err")" || status=$?
+    case "$status" in
+        0)  if [ "$wasm" = 1 ]; then browsers="$(tr -d '\r' <<< "$said")"
+            elif [ "${KAMA_BROWSER_LEGS:-}" = 1 ]; then
+                echo "FAIL $leg: KAMA_BROWSER_LEGS=1, and there is no emcc on PATH to build its page"; failed=1
+            else echo "skip $leg: no emcc or node on PATH (run from an interactive UCRT64 shell, bash -lic)"; fi ;;
+        3)  echo "skip $leg: tools/browsers.mjs $which finds no browser (pin one under ~/browsers, or set KAMA_BROWSER)" ;;
+        4)  echo "skip $leg: $LEGS_LEFT_OUT" ;;
+        5)  echo "FAIL $leg: KAMA_BROWSER_LEGS=1, and tools/browsers.mjs $which finds no browser"; failed=1 ;;
+        *)  echo "FAIL tools/browsers.mjs $which: exit $status: $(head -n 1 "tests/out/browsers-$which.err" | tr -d '\r')"
+            failed=1 ;;
+    esac
+}
+if command -v node >/dev/null 2>&1; then
+    ff=tests/out/browsers-fake/firefox-160.0
+    cft=tests/out/browsers-fake/chrome-157.0.8103.50
+    cftMac="$cft/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS"
+    mkdir -p "$ff/core" "$ff/firefox" "$ff/Firefox.app/Contents/MacOS" "$cft/chrome-win64" "$cft/chrome-linux64" "$cftMac" \
+        tests/out/browsers-none
+    : > "$ff/core/firefox.exe"; : > "$ff/firefox/firefox"; : > "$ff/Firefox.app/Contents/MacOS/firefox"
+    : > "$cft/chrome-win64/chrome.exe"; : > "$cft/chrome-linux64/chrome"; : > "$cftMac/Google Chrome for Testing"
+    # A case: its name, what the gate must say, then the list, KAMA_BROWSER_LEGS (or "unset"), the pinned folder, $wasm,
+    # and the browser KAMA_BROWSER names, if any.
+    legsCase() {
+        local name="$1" want="$2" which="$3" legs="$4" pinned="$5" haswasm="$6" named="${7:-}"
+        gateCase "$name" "$want" "$(failed=0; wasm="$haswasm"
+            if [ -n "$named" ]; then export KAMA_BROWSER="$named"; else unset KAMA_BROWSER; fi
+            export KAMA_BROWSERS_INSTALLED=0 KAMA_BROWSERS="$pinned"
+            if [ "$legs" = unset ]; then unset KAMA_BROWSER_LEGS; else export KAMA_BROWSER_LEGS="$legs"; fi
+            browserLegs "$which" leg > tests/out/legs-said.txt
+            cat tests/out/legs-said.txt; echo "failed=$failed named=$(grep -c . <<< "$browsers" || true)")"
+    }
+    fake=tests/out/browsers-fake none=tests/out/browsers-none
+    leftOut="skip leg: $LEGS_LEFT_OUT"$'\n'"failed=0 named=0"
+    legsCase "run, unset: a pinned Firefox is named" "failed=0 named=1" run unset "$fake" 1
+    legsCase "driver, unset: a pinned Chrome for Testing is named" "failed=0 named=1" driver unset "$fake" 1
+    legsCase "run, unset, none pinned: the leg is skipped, saying so" \
+        "skip leg: tools/browsers.mjs run finds no browser (pin one under ~/browsers, or set KAMA_BROWSER)"$'\n'"failed=0 named=0" \
+        run unset "$none" 1
+    legsCase "driver, unset, KAMA_BROWSER naming Firefox, which the driver cannot drive: skipped, saying so" \
+        "skip leg: tools/browsers.mjs driver finds no browser (pin one under ~/browsers, or set KAMA_BROWSER)"$'\n'"failed=0 named=0" \
+        driver unset "$fake" 1 "$ff/core/firefox.exe"
+    legsCase "run, 0 leaves the leg out though a browser is pinned, saying so" "$leftOut" run 0 "$fake" 1
+    legsCase "driver, 0 leaves the leg out though a browser is pinned, saying so" "$leftOut" driver 0 "$fake" 1
+    legsCase "0 leaves it out with no emcc too, saying why" "$leftOut" run 0 "$fake" 0
+    legsCase "run, 0 leaves out a browser KAMA_BROWSER names" "$leftOut" run 0 "$none" 1 "$ff/core/firefox.exe"
+    legsCase "driver, 0 leaves out a browser KAMA_BROWSER names" "$leftOut" driver 0 "$none" 1 "$cft/chrome-win64/chrome.exe"
+    legsCase "run, unset: KAMA_BROWSER alone is named" "failed=0 named=1" run unset "$none" 1 "$ff/core/firefox.exe"
+    legsCase "run, 1 with a pinned browser names it" "failed=0 named=1" run 1 "$fake" 1
+    legsCase "driver, 1 with a pinned browser names it" "failed=0 named=1" driver 1 "$fake" 1
+    legsCase "run, 1 with none pinned fails" \
+        "FAIL leg: KAMA_BROWSER_LEGS=1, and tools/browsers.mjs run finds no browser"$'\n'"failed=1 named=0" run 1 "$none" 1
+    legsCase "driver, 1 with none pinned fails" \
+        "FAIL leg: KAMA_BROWSER_LEGS=1, and tools/browsers.mjs driver finds no browser"$'\n'"failed=1 named=0" driver 1 "$none" 1
+    legsCase "1 with no emcc fails, a skipped leg" \
+        "FAIL leg: KAMA_BROWSER_LEGS=1, and there is no emcc on PATH to build its page"$'\n'"failed=1 named=0" run 1 "$fake" 0
+    legsCase "unset with no emcc skips, saying so" \
+        "skip leg: no emcc or node on PATH (run from an interactive UCRT64 shell, bash -lic)"$'\n'"failed=0 named=0" \
+        run unset "$fake" 0
+    legsCase "run, another value is refused, never read as unset" \
+        "FAIL tools/browsers.mjs run: exit 2: browsers: KAMA_BROWSER_LEGS is '2', where 0, 1 or unset"$'\n'"failed=1 named=0" \
+        run 2 "$fake" 1
+    legsCase "driver, another value is refused, never read as unset" \
+        "FAIL tools/browsers.mjs driver: exit 2: browsers: KAMA_BROWSER_LEGS is 'yes', where 0, 1 or unset"$'\n'"failed=1 named=0" \
+        driver yes "$fake" 1
 else
     echo "skip no node on PATH"
 fi
 
 step "browser leg, headless"
-if ! command -v emcc >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1; then
-    echo "skip no emcc or node on PATH (run from an interactive UCRT64 shell, bash -lic)"
+browserLegs run "the browser leg under kama run"
+runList="$browsers"
+browserLegs driver "the browser leg under the driver"
+driverList="$browsers"
+if [ "$wasm" = 0 ]; then
+    echo "skip the web pages: no emcc or node on PATH (run from an interactive UCRT64 shell, bash -lic)"
 elif ! "$KAMA" build tests/kama.json --target WASM -o tests/out/web-debug/windowtests.html > tests/out/build-web-debug.log 2>&1; then
-    tail -20 tests/out/build-web-debug.log
-    failed=1
+    buildFailed "the web page, debug," tests/out/build-web-debug.log
 elif ! "$KAMA" build tests/kama.json --release --target WASM -o tests/out/web-release/windowtests.html \
         > tests/out/build-web-release.log 2>&1; then
-    tail -20 tests/out/build-web-release.log
-    failed=1
+    buildFailed "the web page, release," tests/out/build-web-release.log
 else
     # The release page's JS: run through Closure, and every name js/winseam.js hands the browser kept, since most of the
     # paths that read them (a pad's rumble, pointer lock's raw motion) no headless case reaches. The tests' own JS too:
     # its fake pads stand in for the browser's, and the driver sets its acknowledgement from outside the program.
     closured tests/out/web-release/windowtests.js "the release page"
-    node tools/closure-names.mjs js/winseam.js tests/out/web-release/windowtests.js || failed=1
-    node tools/closure-names.mjs tests/js/windowtests.js tests/out/web-release/windowtests.js || failed=1
+    must "the release page keeps js/winseam.js's names" \
+        node tools/closure-names.mjs js/winseam.js tests/out/web-release/windowtests.js
+    must "the release page keeps tests/js/windowtests.js's names" \
+        node tools/closure-names.mjs tests/js/windowtests.js tests/out/web-release/windowtests.js
     # Under `kama run`, Firefox among the browsers, at a device scale of 1.5: the cases that need trusted input are
     # skipped, each saying so (kama's KR-378). The scale cases run, so a run that skips one has failed to set the scale.
-    if browsers="$(node tools/browsers.mjs run 2>/dev/null)"; then
+    if [ -n "$runList" ]; then
         while IFS= read -r browser; do
             for mode in debug release; do
                 flag=""
                 [ "$mode" = release ] && flag="--release"
                 echo "-- kama run, $browser, $mode, at a device scale of 1.5"
                 log="tests/out/kama-run-$mode.log"
-                KAMA_BROWSER="$browser" bounded "$KAMA" run tests/kama.json $flag --target WASM --headless --scale 1.5 \
-                    --window 1280x1024 > "$log" 2>&1 || failed=1
-                cat "$log"
+                logged "kama run, $browser, $mode" "$log" bounded env KAMA_BROWSER="$browser" "$KAMA" run tests/kama.json \
+                    $flag --target WASM --headless --scale 1.5 --window 1280x1024
                 builtAs "$log" "$mode" "kama run, $browser, $mode"
                 if grep -q "needs a device scale of 1.5" "$log"; then
                     echo "FAIL the run at a device scale of 1.5 skipped a scale case: the page was not at that scale"
                     failed=1
                 fi
             done
-        done <<< "$browsers"
-    else
-        echo "skip no browser for kama run (Edge or Chrome installed, or Firefox pinned under ~/browsers; or set KAMA_BROWSER)"
+        done <<< "$runList"
     fi
     # The driver, every case run: trusted input and a device scale of 1.5, in the pinned Chrome for Testing. Its run skips
     # nothing that waits on the driver, or the program has failed to see `--driver` and passed by skipping.
-    if browsers="$(node tools/browsers.mjs driver 2>/dev/null)"; then
+    if [ -n "$driverList" ]; then
         while IFS= read -r browser; do
             for mode in debug release; do
                 echo "-- the driver, $browser, $mode"
                 log="tests/out/driver-run-$mode.log"
-                node tools/webtest.mjs "tests/out/web-$mode" "windowtests.html?arg=--driver" --browser "$browser" > "$log" 2>&1 || failed=1
-                cat "$log"
+                logged "the driver, $browser, $mode" "$log" \
+                    node tools/webtest.mjs "tests/out/web-$mode" "windowtests.html?arg=--driver" --browser "$browser"
                 builtAs "$log" "$mode" "the driver, $browser, $mode"
                 if grep -q "needs a device scale of 1.5\|(kama's KR-378)" "$log"; then
                     echo "FAIL the driver's run skipped a case: the program did not see --driver, or the page its scale"
                     failed=1
                 fi
             done
-        done <<< "$browsers"
-    else
-        echo "skip no Chrome for Testing pinned under ~/browsers, so no driver run"
+        done <<< "$driverList"
     fi
 fi
 

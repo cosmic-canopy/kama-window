@@ -208,38 +208,51 @@ unsafe fn void rumbleCases(ref Tally t) {
                   why: "it was taken");
             NativeWindow n = w.nativeHandle();
             UnsafePtr hwnd = n.window();
-            windowtests_send_focus(hwnd: hwnd, focused: 1);
-            w.pump();
-            ignored = drained(w: w);
-            bool took = w.rumble(slot: 0, strong: 1.0, weak: 0.25, milliseconds: 300);
-            string first = rumbledText(slot: 0);
-            check(t: t, name: "focused, a rumble is taken, its motors and length as asked", ok: took && first == "1 0.25 0 0 300",
-                  why: "took ${took}, `${first}`");
-            took = w.rumble(slot: 0, strong: 2.0, weak: -1.0, milliseconds: 100);
-            string clamped = rumbledText(slot: 0);
-            check(t: t, name: "a rumble's strengths are clamped to 0 to 1", ok: took && clamped == "1 0 0 0 100",
-                  why: "`${clamped}`");
-            check(t: t, name: "a pad without trigger motors refuses a trigger rumble",
-                  ok: !w.rumbleTriggers(slot: 0, left: 1.0, right: 1.0, milliseconds: 100), why: "it took one");
-            took = w.rumbleTriggers(slot: 1, left: 0.5, right: 0.75, milliseconds: 250);
-            string triggers = rumbledText(slot: 1);
-            check(t: t, name: "a pad with trigger motors takes a trigger rumble", ok: took && triggers == "0 0 0.5 0.75 250",
-                  why: "took ${took}, `${triggers}`");
-            check(t: t, name: "an empty slot rumbles nothing", ok: !w.rumble(slot: 5, strong: 1.0, weak: 1.0, milliseconds: 100),
-                  why: "it took one");
+            // The tests give the focus by a Win32 message (hooks.c), so the window never takes the real one. Off Win32
+            // they give none yet, so the cases a focused window answers wait for WIN-12's X11, Wayland and Cocoa
+            // handles: the helper's refusal is held there, and WIN-12 turns that case red and these cases on.
+            bool focusable = windowtests_win32() == 1;
+            int32 gave = windowtests_send_focus(hwnd: hwnd, focused: 1);
+            bool took = false;
+            if (focusable) {
+                w.pump();
+                ignored = drained(w: w);
+                took = w.rumble(slot: 0, strong: 1.0, weak: 0.25, milliseconds: 300);
+                string first = rumbledText(slot: 0);
+                check(t: t, name: "focused, a rumble is taken, its motors and length as asked",
+                      ok: took && first == "1 0.25 0 0 300", why: "took ${took}, `${first}`");
+                took = w.rumble(slot: 0, strong: 2.0, weak: -1.0, milliseconds: 100);
+                string clamped = rumbledText(slot: 0);
+                check(t: t, name: "a rumble's strengths are clamped to 0 to 1", ok: took && clamped == "1 0 0 0 100",
+                      why: "`${clamped}`");
+                check(t: t, name: "a pad without trigger motors refuses a trigger rumble",
+                      ok: !w.rumbleTriggers(slot: 0, left: 1.0, right: 1.0, milliseconds: 100), why: "it took one");
+                took = w.rumbleTriggers(slot: 1, left: 0.5, right: 0.75, milliseconds: 250);
+                string triggers = rumbledText(slot: 1);
+                check(t: t, name: "a pad with trigger motors takes a trigger rumble",
+                      ok: took && triggers == "0 0 0.5 0.75 250", why: "took ${took}, `${triggers}`");
+                check(t: t, name: "an empty slot rumbles nothing",
+                      ok: !w.rumble(slot: 5, strong: 1.0, weak: 1.0, milliseconds: 100), why: "it took one");
+            } else {
+                check(t: t, name: "off Win32, the tests give a window no focus yet (WIN-12)", ok: gave == -1,
+                      why: "it gave one: run the focused rumble cases here");
+                println(s: "skip a focused window's rumble, taken, clamped, by trigger motors or refused them, none in an empty slot, and stopped at a focus loss: the tests give the focus by a Win32 message alone (WIN-12)");
+            }
             Optional<PadInfo> plain = w.padInfo(slot: 0);
             Optional<PadInfo> full = w.padInfo(slot: 1);
             bool plainCaps = match (plain) { case Some(value: i): i.rumble() && !i.triggerRumble(); case None: false; };
             bool fullCaps = match (full) { case Some(value: i): i.rumble() && i.triggerRumble(); case None: false; };
             check(t: t, name: "a pad's info says which rumble it has", ok: plainCaps && fullCaps, why: "it does not");
 
-            windowtests_send_focus(hwnd: hwnd, focused: 0);
-            w.pump();
-            string stopped = rumbledText(slot: 0);
-            string stoppedTriggers = rumbledText(slot: 1);
-            check(t: t, name: "a focus loss stops each rumble the window started",
-                  ok: stopped == "0 0 0 0 0" && stoppedTriggers == "0 0 0 0 0",
-                  why: "slot 0 `${stopped}`, slot 1 `${stoppedTriggers}`");
+            if (focusable) {
+                windowtests_send_focus(hwnd: hwnd, focused: 0);
+                w.pump();
+                string stopped = rumbledText(slot: 0);
+                string stoppedTriggers = rumbledText(slot: 1);
+                check(t: t, name: "a focus loss stops each rumble the window started",
+                      ok: stopped == "0 0 0 0 0" && stoppedTriggers == "0 0 0 0 0",
+                      why: "slot 0 `${stopped}`, slot 1 `${stoppedTriggers}`");
+            }
 
             w.setPadsWhenUnfocused(on: true);
             took = w.rumble(slot: 0, strong: 0.5, weak: 0.5, milliseconds: 400);

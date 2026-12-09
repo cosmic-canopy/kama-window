@@ -15,6 +15,9 @@ import {
 
 export { Tally, describe, summary };
 
+extern "hooks.h";
+extern fn int32 windowtests_win32();
+
 type resource Tally {
     int32 runs = 0;
     int32 failures = 0;
@@ -241,8 +244,20 @@ unsafe fn void systemWindow(ref Tally t) {
             }
             NativeWindow n = w.nativeHandle();
             bool has = n.window() != null;
-            if (has) { t.verdict(name: "a system window has a native handle", why: ""); }
-            else { t.verdict(name: "a system window has a native handle", why: "none on this system yet"); }
+            if (windowtests_win32() == 1) {
+                if (has) { t.verdict(name: "a system window has a native handle", why: ""); }
+                else { t.verdict(name: "a system window has a native handle", why: "none on Win32"); }
+            } else {
+                // Natively only Win32's handles are answered so far (SPEC.md): X11's, Wayland's and Cocoa's come with
+                // WIN-12, which turns this case red and holds them as Win32's is held.
+                bool none = match (n.kind()) { case None: true; case Win32: false; case X11: false; case Wayland: false;
+                                             case Cocoa: false; case Canvas: false; };
+                if (none && !has) { t.verdict(name: "off Win32, a system window has no native handle yet (WIN-12)", why: ""); }
+                else {
+                    t.verdict(name: "off Win32, a system window has no native handle yet (WIN-12)",
+                              why: "it has one: hold it as Win32's is held");
+                }
+            }
         }
         case Err(error: e): {
             string why = e.message();
