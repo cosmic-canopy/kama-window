@@ -57,6 +57,10 @@ gateCase() {
     if [ "$got" = "$want" ]; then echo "ok   gate: $name"
     else echo "FAIL gate: $name: said '$got', where '$want'"; failed=1; fi
 }
+# Whether a log holds a line, as written or ending in a carriage return (Windows' programs print one), read from the file
+# itself: through a pipe, `grep -q` stops at its first match and the writer is cut off, which pipefail reads as a failure
+# where the log outgrows the pipe (macOS's runner; kyoten's KYR-13).
+hasLine() { grep -qxF -e "$2" -e "$2"$'\r' "$1"; }
 # A browser run, bounded where `timeout` exists: `kama run` has no time limit, and a browser that never asks for the page
 # waits for ever (kyoten's KY-53).
 bounded() { if command -v timeout >/dev/null 2>&1; then timeout 300 "$@"; else "$@"; fi; }
@@ -72,7 +76,7 @@ mkdir -p tests/out
 # `--release` fails here rather than passing as the leg it names.
 builtAs() {
     local log="$1" mode="$2" leg="$3"
-    if tr -d '\r' < "$log" | grep -qx "build: $mode"; then
+    if hasLine "$log" "build: $mode"; then
         echo "ok   $leg ran a $mode build"
     else
         echo "FAIL $leg: its program never said \"build: $mode\", so the leg ran another build"
@@ -139,6 +143,21 @@ case "$(uname -s)" in
         gateCase "off Windows, a skip for Win32 is the platform's" "failed=0" \
             "$(failed=0; win32Ran tests/out/crafted-skips.log crafted; echo "failed=$failed")" ;;
 esac
+# A log far past any pipe's size, its build line first, as a run's is: read through a pipe, `grep -q` cut the writer
+# off and pipefail failed the line found (macOS's runner).
+{ echo "build: debug"; head -c 2000000 /dev/zero | tr '\0' x | fold -w 100; } > tests/out/crafted-long.log
+gateCase "a long log's first line is found in it" "ok   crafted ran a debug build"$'\n'"failed=0" \
+    "$(failed=0; builtAs tests/out/crafted-long.log debug crafted; echo "failed=$failed")"
+printf 'build: release\r\n' > tests/out/crafted-cr.log
+gateCase "a line a Windows program ends in a carriage return is found" "ok   crafted ran a release build"$'\n'"failed=0" \
+    "$(failed=0; builtAs tests/out/crafted-cr.log release crafted; echo "failed=$failed")"
+printf 'build: debugger\n' > tests/out/crafted-more.log
+gateCase "a line holding the one wanted and more is not it" \
+    "FAIL crafted: its program never said \"build: debug\", so the leg ran another build"$'\n'"failed=1" \
+    "$(failed=0; builtAs tests/out/crafted-more.log debug crafted; echo "failed=$failed")"
+gateCase "a line the log does not hold is not found" \
+    "FAIL crafted: its program never said \"build: debug\", so the leg ran another build"$'\n'"failed=1" \
+    "$(failed=0; builtAs tests/out/crafted-cr.log debug crafted; echo "failed=$failed")"
 
 step "the roadmap"
 must "tools/check-roadmap.sh" tools/check-roadmap.sh
@@ -232,7 +251,7 @@ step "a program that reaches none of the package links (tests/fixtures/unreached
 must "kama pkg install tests/fixtures/unreached/kama.json" quiet "$KAMA" pkg install tests/fixtures/unreached/kama.json
 unreachedRan() {
     local log="$1" leg="$2"
-    if tr -d '\r' < "$log" | grep -qx "unreached: linked"; then echo "ok   $leg: a program reaching none of the package links and runs"
+    if hasLine "$log" "unreached: linked"; then echo "ok   $leg: a program reaching none of the package links and runs"
     else echo "FAIL $leg: a program reaching none of the package did not link and run"; tail -5 "$log"; failed=1; fi
 }
 if "$KAMA" build tests/fixtures/unreached/kama.json -o "tests/out/unreached/unreached$EXE" > tests/out/unreached-build.log 2>&1; then

@@ -841,6 +841,9 @@ with a skip line; unset, a machine runs the browsers it has. There the pinned br
 are left out (`KAMA_BROWSERS_INSTALLED=0`), since they run on a real GPU, which a hosted runner has none of. On Linux the
 gate runs under Xvfb, so a window opens. Off Win32, the cases that drive a window by a Win32 message skip, each saying
 so, until WIN-12, and on Windows a native run that skips one fails. Every failure is a FAIL line (`must`, `logged`,
-`buildFailed`), and each is an annotation carrying the output after it (`.github/annotate.awk`, kyoten's). A bump is a commit of its
+`buildFailed`), and each is an annotation carrying the output after it (`.github/annotate.awk`, kyoten's). A line is
+looked for in a log by reading the file itself (`hasLine`), never through a pipe into `grep -q`: that stops at its first
+match and cuts the writer off, which `pipefail` read as a failure on macOS's runner once a log outgrew the pipe (its
+browser legs' "never said build" lines). A bump is a commit of its
 own, made with the gate green on the new compiler, that moves the pin and raises every manifest's `"kama"` minimum to it
 (kyoten's web-and-native.md § Decided, 2026-12-08).
