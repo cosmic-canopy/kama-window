@@ -67,6 +67,51 @@ step "kama check"
 "$KAMA" pkg install tests/kama.json > /dev/null
 "$KAMA" check tests/kama.json || failed=1
 
+# The vendored SDL builds from its own tree (tools/vendor-sdl.sh): every header its sources reach under SDL3/ is one in
+# third_party/, never a system SDL's. A machine with msys2's sdl3 package found SDL_revision.h there, which SDL's CMake
+# writes into its build folder, and CI's Windows runner, with none, built nothing on the package natively. The compiler
+# looks where kama's build does: `-iquote` each source's folder, `-I` each of kama.json's cincludes.
+step "the vendored SDL needs no system SDL"
+case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*)
+        sdl_c=() sdl_cxx=() sdl_flags=()
+        while IFS= read -r f; do
+            case "$f" in *.cpp) sdl_cxx+=("$f") ;; *) sdl_c+=("$f") ;; esac
+        done < <(grep -oE '"third_party/sdl/src/[^"]+\.(c|cpp)"' kama.json | tr -d '"')
+        for d in $(printf '%s\n' "${sdl_c[@]}" "${sdl_cxx[@]}" | xargs -n1 dirname | sort -u); do sdl_flags+=(-iquote "$d"); done
+        while IFS= read -r d; do sdl_flags+=(-I "$d"); done < <(sed -n '/^  "cincludes": \[$/,/^  \],$/p' kama.json \
+            | sed -E -n 's/^ *(\{ *"path": *)?"([^"]+)".*/\2/p' | grep -v '^cincludes$')
+        # Each batch of sources writes its own list, so batches run at once never interleave theirs; the folders are a
+        # response file, one a line, which each batch reads.
+        sdl_ok=1
+        rm -rf tests/out/sdl-deps
+        mkdir -p tests/out/sdl-deps
+        printf '%s\n' "${sdl_flags[@]}" > tests/out/sdl-deps/folders.rsp
+        printf '%s\n' "${sdl_c[@]}" | xargs -P 8 -n 16 sh -c \
+            'clang -std=gnu11 -M @tests/out/sdl-deps/folders.rsp "$@" > "$(mktemp tests/out/sdl-deps/c.XXXXXX)"' sh \
+            2> tests/out/sdl-deps.log || sdl_ok=0
+        printf '%s\n' "${sdl_cxx[@]}" | xargs -P 8 -n 16 sh -c \
+            'clang++ -std=gnu++17 -M @tests/out/sdl-deps/folders.rsp "$@" > "$(mktemp tests/out/sdl-deps/cxx.XXXXXX)"' sh \
+            2>> tests/out/sdl-deps.log || sdl_ok=0
+        # An empty list, every source refused, is the failure below, never the gate stopping here under pipefail.
+        sdl_reached="$(cat tests/out/sdl-deps/c.* tests/out/sdl-deps/cxx.* 2> /dev/null | tr ' \\' '\n\n' \
+            | grep -v -e '^$' -e ':$' | sort -u || true)"
+        sdl_stray="$(grep 'SDL3/' <<< "$sdl_reached" | grep -v '^third_party/' || true)"
+        if [ "$sdl_ok" = 0 ]; then
+            head -n 20 tests/out/sdl-deps.log
+            echo "FAIL the vendored SDL: its sources do not preprocess from the vendored tree (tests/out/sdl-deps.log)"
+            failed=1
+        elif [ -n "$sdl_stray" ]; then
+            echo "$sdl_stray"
+            echo "FAIL the vendored SDL reaches a header under SDL3/ outside third_party/, above: tools/vendor-sdl.sh did not keep it"
+            failed=1
+        else
+            echo "ok   the vendored SDL: ${#sdl_c[@]} C and ${#sdl_cxx[@]} C++ sources reach $(grep -c . <<< "$sdl_reached") files, each SDL3/ header in third_party/"
+        fi
+        ;;
+    *) echo "skip the vendored SDL: it is built on Windows alone, until WIN-12" ;;
+esac
+
 for mode in debug release; do
     step "native, $mode"
     flag=""

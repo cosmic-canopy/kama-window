@@ -12,8 +12,11 @@
 # so the check's answer is given (SDL's Visual Studio build uses `__has_include`). The disabled subsystems' stubs still
 # compile, since SDL's dynamic API refers to every public function. The sources copied are exactly the ones that
 # configuration compiles, and the headers exactly the ones they include (ninja's record of the compiler's own
-# dependency lists), byte for byte; the configuration's generated `SDL_build_config.h` is kept for Windows, with clang,
-# the compiler kama drives there. Linux and macOS come with WIN-12, each configured on its own system.
+# dependency lists), byte for byte. The headers the configuration generates in its build folder and the sources reach,
+# `SDL_build_config.h` and `SDL3/SDL_revision.h`, are kept for Windows, with clang, the compiler kama drives there; one
+# the script does not know fails it, so none is left to a system SDL's copy (msys2's sdl3 package supplied
+# SDL_revision.h on one machine, and CI's Windows runner, with none, built nothing). Linux and macOS come with WIN-12,
+# each configured on its own system.
 #
 # Runs in msys2 UCRT64: curl, sha256sum, tar, unzip, cmake, ninja, clang, cygpath.
 set -eu
@@ -66,6 +69,28 @@ ninja -C "$BUILD" -t deps | grep -oE "$MSRC/[A-Za-z0-9_/.+-]+" | sed "s|^$MSRC/|
 cat "$WORK/sources" >> "$WORK/closure"
 sort -u "$WORK/closure" -o "$WORK/closure"
 [ -s "$WORK/sources" ] || fail "no sources found in the build's commands"
+# What the sources reach in the build folder, by its path there: the configuration's generated headers. ninja lists a
+# dependency as the compiler named it, under the build folder's full path or relative to it; a full path elsewhere is
+# the system's or GameInput's, kept apart. CMakeFiles/ is CMake's own, its precompiled header's wrapper
+# (`cmake_pch.h`), which its build hands the compiler with `-include` and no source includes; kama's build has none.
+MBUILD=$(cygpath -m "$BUILD")
+ninja -C "$BUILD" -t deps | awk -v src="$MSRC/" -v build="$MBUILD/" '
+  /^ / { sub(/^ +/, ""); sub(/\r$/, "")
+         if (index($0, build) == 1) print substr($0, length(build) + 1)
+         else if (index($0, src) != 1 && $0 !~ /^([A-Za-z]:)?\//) print }' | grep -v '^CMakeFiles/' | sort -u > "$WORK/generated"
+grep -qx 'include-config-release/build_config/SDL_build_config.h' "$WORK/generated" \
+  || fail "the build's dependencies name no generated header, not even SDL_build_config.h: the script misread them"
+# Each under the path it is included by: `"SDL_build_config.h"` from its build_config folder, `"SDL3/SDL_revision.h"`
+# from include-revision. One the script does not know fails it here, before the trees are touched.
+: > "$WORK/placed"
+while IFS= read -r g; do
+  case "$g" in
+    include-config-release/build_config/*) to=${g#include-config-release/build_config/} ;;
+    include-revision/*) to=${g#include-revision/} ;;
+    *) fail "the sources reach $g, which SDL's configuration generates and this script does not know: keep it as these are" ;;
+  esac
+  echo "$g $to" >> "$WORK/placed"
+done < "$WORK/generated"
 
 # The trees, pristine.
 rm -rf "$ROOT/third_party/sdl" "$ROOT/third_party/sdl-config" "$ROOT/third_party/sdl-db" "$ROOT/third_party/gameinput"
@@ -75,7 +100,11 @@ while IFS= read -r f; do
   cp "$SRC/$f" "$ROOT/third_party/sdl/$f"
 done < "$WORK/closure"
 cp "$SRC/LICENSE.txt" "$ROOT/third_party/sdl/LICENSE.txt"
-cp "$BUILD/include-config-release/build_config/SDL_build_config.h" "$ROOT/third_party/sdl-config/windows/SDL_build_config.h"
+# The generated headers, each under the path it is included by.
+while read -r g to; do
+  mkdir -p "$ROOT/third_party/sdl-config/windows/$(dirname "$to")"
+  cp "$BUILD/$g" "$ROOT/third_party/sdl-config/windows/$to"
+done < "$WORK/placed"
 # Under the name SDL includes it by (`<gameinput.h>`), so a case-sensitive file system finds it too.
 cp "$GAMEINPUT_H/GameInput.h" "$ROOT/third_party/gameinput/gameinput.h"
 # The database's Windows lines, as one C string. Each line becomes a literal of its own; none may hold a quote or a
@@ -95,13 +124,14 @@ GCDB_ALL=$(wc -l < "$WORK/gamecontrollerdb.txt" | tr -d ' ')
   echo "const size_t winseam_gamecontrollerdb_size = sizeof winseam_gamecontrollerdb - 1;"
 } > "$ROOT/third_party/sdl-db/gamecontrollerdb.c"
 cp "$WORK/gamecontrollerdb-LICENSE" "$ROOT/third_party/sdl-db/LICENSE.txt"
+GENERATED_LIST=$(sed -E 's|^include-[^/]+/(build_config/)?||' "$WORK/generated" | sed 's/.*/`&`/' | paste -sd, - | sed 's/,/, /g')
 cat > "$ROOT/third_party/VENDORED.md" <<EOF
 # Vendored by tools/vendor-sdl.sh. Do not edit: run the script.
 
 - \`sdl/\`: SDL $SDL_VERSION ($SDL_URL, SHA-256 $SDL_SHA256), zlib license (\`sdl/LICENSE.txt\`): the
   $(wc -l < "$WORK/sources" | tr -d ' ') sources a Windows build with only the joystick, haptic, HIDAPI, power and sensor
   subsystems compiles, and the $(($(wc -l < "$WORK/closure") - $(wc -l < "$WORK/sources"))) files they include.
-- \`sdl-config/windows/\`: that configuration's generated \`SDL_build_config.h\` (clang, msys2 UCRT64).
+- \`sdl-config/windows/\`: the headers that configuration generates and its sources reach, $GENERATED_LIST (clang, msys2 UCRT64).
 - \`sdl-db/\`: SDL_GameControllerDB $GCDB_COMMIT ($GCDB_URL/gamecontrollerdb.txt, SHA-256 $GCDB_SHA256), zlib
   license (\`sdl-db/LICENSE.txt\`): its $GCDB_LINES Windows lines of $GCDB_ALL, as one C string, loaded at each start of SDL.
 - \`gameinput/\`: Microsoft's \`GameInput.h\`, as \`gameinput.h\` (the name SDL includes), from the NuGet package Microsoft.GameInput $GAMEINPUT_VERSION ($GAMEINPUT_URL,
