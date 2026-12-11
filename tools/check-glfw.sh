@@ -111,9 +111,9 @@ mkdir -p tests/out
 log=tests/out/glfw-deps.log
 : > "$log"
 reached="" gl=""
-for f in "${ours[@]}" "${units[@]}"; do
+for f in ${ours[@]+"${ours[@]}"} ${units[@]+"${units[@]}"}; do
     lang=(); case "$f" in *.m) lang=(-x objective-c) ;; *.h) lang=(-x c) ;; esac
-    if deps="$("$cc" "${lang[@]}" -std=gnu11 -M -MG "${flags[@]}" "$f" 2>> "$log")"; then
+    if deps="$("$cc" ${lang[@]+"${lang[@]}"} -std=gnu11 -M -MG ${flags[@]+"${flags[@]}"} "$f" 2>> "$log")"; then
         deps="$(tr ' \\' '\n\n' <<< "$deps" | grep -v -e '^$' -e ':$' || true)"
         reached+="$deps"$'\n'
         case "$f" in third_party/*) ;; *) gl+="$(grep -E '(^|/)(GL|GLES[0-9]*|OpenGL)/[^/]+\.h$' <<< "$deps" | sed "s|^|$f: |" || true)"$'\n' ;; esac
