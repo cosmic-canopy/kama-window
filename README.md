@@ -3,7 +3,9 @@
 A window and its events, for [kama](https://kama-lang.org): several windows and a headless mode, one coalescing event
 queue, physical keys and text, an explicit `pump()`, and gamepads.
 
-**Status: the native window (Windows), the web window and the headless one work, with gamepads, not yet published.**
+**Status (0.1.0):** a system window on Windows, whose native handles a GPU surface is made from; the page's canvas on
+the web; and a headless window on every target. On macOS and Linux (X11) a system window opens and gives its events,
+but answers no native handles yet (WIN-12). Gamepads on Windows and on the web.
 [SPEC.md](SPEC.md) is what it is, and [ROADMAP.md](ROADMAP.md) what comes next. Natively it compiles GLFW 3.5.1,
 vendored, so a program installs no GLFW (on Linux, building needs X11's development headers); and on Windows SDL3's
 gamepad subsystem, vendored. The design is kama's (its `docs/ROADMAP_DETAIL.md` § 8, KR-26), and kyoten builds it as
