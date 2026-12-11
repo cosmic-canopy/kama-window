@@ -13,13 +13,40 @@ same `Event`s and methods. Where a platform cannot, the SPEC says so for that pl
 
 `tools/webtest.mjs` is a stopgap (AGENTS.window.md item 10). It performs the trusted input the browser leg's driver
 cases need, and it is how the pinned Chrome for Testing runs the leg at all. The device scale moved to
-`kama run --scale 1.5` on 2026-11-12 (kama 0.9.938). The driver goes when `kama run --target WASM` does the other two:
-trusted input (kama's KR-378, for which this package's `webtest:` requests are one shape), and a page loaded in the
-pinned Chrome for Testing, or a pinned Chromium that loads one (its sandboxed network service crashes in a full
-headless session, which kama now reports by name). Then every case runs under `kama run` in every browser; Firefox's
-own input (a wheel in lines, the order of its pointer lock and focus events) is measured there; and `driven()`, the
-page's `?arg=--driver` and the driver's guard go. `@kama/gpu`'s copy of the driver goes with the second (its
-AGENTS.gpu.md item 11).
+`kama run --scale 1.5` on 2026-11-12 (kama 0.9.938).
+
+**Nothing here waits on kama any more** (checked 2026-12-10, against kama 0.9.1118). The row waited on two things,
+and kama has shipped both:
+- **Trusted input:** kama's KR-378, built in 0.9.967. A program under `kama run --target WASM` asks
+  `std::app::runner`'s `input(steps:)`. The runner makes the steps over the DevTools protocol on Chromium and over
+  WebDriver BiDi on Firefox (kama's SPEC, *Application loop*, and its `docs/targets.md`, *`kama run` in a browser*).
+  kama's row stays open until this one ships. It owes "the consumer's proof": this package's 11 browser cases passing
+  under `kama run`, with the driver retired. The cases are a click on an unfocused canvas, real keys and Tab, a key
+  released elsewhere, a drag released outside, a touch drag, and pointer lock taken, moved, given back and refused again.
+- **The pinned Chrome for Testing under `kama run`:** since kama 0.9.956 a run hands a browser the flags it names.
+  `@kama/gpu` retired its own copy of the driver on that, in its `fba6beb` (2026-11-15). Its `tools/browsers.mjs` says
+  what each browser is (`kind`) and what it is started with (`flags`). Chrome for Testing alone takes
+  `--disable-features=NetworkServiceSandbox`, without which it loads no page. The flags go on the run's command line,
+  never in the tests' `kama.json`, whose `chromiumArgs` would reach Edge too.
+
+**The work:**
+- `tests/src/web.kama`: each `webtest:` request becomes an `input(steps:)` call. `driven()`, the page's
+  `?arg=--driver` and the driver's guard go, and no case skips for want of a driver.
+- `tools/browsers.mjs`: `@kama/gpu`'s `kind` and `flags` ported, and the `driver` list dropped.
+- `tools/test.sh`: the driver leg goes, with its own cases (`legsCase "driver, …"`). Every browser the run list finds
+  runs every case under `kama run --scale 1.5`.
+- `tools/webtest.mjs` is deleted.
+- Firefox's own input is measured under `kama run`: a wheel in lines, and the order of its pointer-lock and focus
+  events. A difference the cases cannot hold is recorded as a measured difference, as `@kama/gpu` records Firefox's.
+- The owner is told that kama's KR-378 can close.
+
+**Work in a git worktree,** not in this checkout, while kyoten is built on the same machine. kyoten's
+`engine/kama.json` names this package by path, so a kyoten build compiles whatever this checkout holds, half-done work
+included. Any machine with the pinned browsers (`tools/fetch-browsers.sh`) and emsdk can build the row, and CI holds the
+other platforms.
+
+**Done when:** every case is green in every browser, debug and release, with none skipped; `tools/webtest.mjs` is gone;
+and CI is green on Linux, Windows and macOS.
 
 <a id="pointer-samples"></a>
 ## WIN-19: every pointer sample
@@ -140,19 +167,45 @@ Linux and macOS link a system GLFW today, untried, and `nativeHandle()` answers 
 <a id="vendored-glfw"></a>
 ## WIN-14: GLFW vendored
 
-`AGENTS.package.md` asks a package to vendor the C library it needs, and Windows links MSYS2's static GLFW 3.5.1
-today. friendly-fire-department vendors GLFW 3.4 (`gfx/third_party/glfw`). This row brings the source into the package,
-built by kama on every native target, with GLFW's zlib notice beside it.
+`AGENTS.package.md` asks a package to vendor the C library it needs. Today Windows links MSYS2's static GLFW 3.5.1
+(`-l:libglfw3.a`), and Linux and macOS link the system's (`link: glfw`). A consumer must install it, and so must CI
+(`mingw-w64-ucrt-x86_64-glfw`, `libglfw3-dev`, `brew install glfw`). This row brings GLFW's source into the package,
+built by kama on every native target, with GLFW's zlib notice beside it, so a consumer installs nothing.
+
+- **Which GLFW:** 3.5.1 (2026-07-31), the newest release. It is the one Windows links now, so the Windows behaviour
+  `AGENTS.window.md` measured does not move.
+- **Where it starts:** friendly-fire-department's `gfx/tools/vendor-glfw.sh` vendors GLFW 3.4 by URL and SHA-256.
+  - It reads the source lists from GLFW's `src/CMakeLists.txt` (its Cocoa and X11 blocks), copies the headers those
+    lists name, and writes `VENDORED`.
+  - friendly-fire-department builds Cocoa and X11 from that source today, and still links MSYS2's library on Windows.
+  - This package's `tools/vendor-sdl.sh` is the style to follow. The script owns `third_party/glfw/` and the GLFW part
+    of `kama.json`, and nothing it writes is edited by hand.
+- **What is new:**
+  - the Win32 backend, in place of `-l:libglfw3.a`: GLFW's `win32_*` sources and the contexts it builds on Windows,
+    with the system libraries they need (`gdi32`, `user32`, `shell32`);
+  - 3.5's source lists, which may differ from 3.4's.
+- **Linux, asked when the row comes up:** friendly-fire-department builds X11 alone (`-D_GLFW_X11`). Wayland needs
+  headers generated by `wayland-scanner`, which the script would generate and vendor. The recommendation is X11 first,
+  as friendly-fire-department builds it, and Wayland with WIN-12. Either way, X11's development headers stay a build
+  requirement on Linux. CI's Linux step installs them in place of `libglfw3-dev`.
+- **The notice:** GLFW's `LICENSE.md` (zlib) ships in the package, and the README's licence line names it.
+- **Best built on Windows:** the Win32 half is the new part, and it is quick to fix there, under MSYS2 UCRT64, where
+  kyoten's FPS example can try the vendored build. CI holds macOS and Linux.
+- **Work in a git worktree,** as WIN-24 says: kyoten builds this package from this checkout.
+
+**Done when:** `tools/test.sh` is green on Linux, Windows and macOS in CI, with none of CI's three GLFW installs left;
+and `kama.json` names no GLFW library to link.
 
 <a id="publish"></a>
 ## WIN-15: the first publish
 
 kama's floor for a first publish is `tests/` green on every target the package claims, and `AGENTS.package.md` has the
 rest. Before it:
-- the web green in Firefox as well as Chromium: it is, under `kama run`, but for the cases that wait on the driver
-  (AGENTS.window.md item 10), so WIN-24 too;
-- WIN-14.
+- WIN-24: every browser case green under `kama run`, in Chromium and Firefox, and the driver gone;
+- WIN-14: GLFW vendored.
 
-It is published before `@kama/gpu`, which then depends on its version, so a consumer names one dependency. The README's
-status and the manifest's description, which names gamepads, are made true for the registry, which cannot be changed
-after.
+It is published before `@kama/gpu`, which then depends on its version, so a consumer names one dependency. gpu's own
+items before its publish are done: its Firefox leg joined its gate on 2026-11-13, and its driver retired on
+2026-11-15. So `@kama/gpu`, and `@kama/graphics` after it, wait on this publish first. The README's status and the
+manifest's description, which names gamepads, are made true for the registry, which cannot be changed after. The
+registry publishes with a released kama at or above `kama.json`'s minimum.

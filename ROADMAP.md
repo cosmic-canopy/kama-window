@@ -20,11 +20,16 @@ released.
 **The goal is the browser's platform APIs, native at parity** ([AGENTS.window.md](AGENTS.window.md#what-this-is)): what
 a page can do with a canvas, a program can do with a window on every platform.
 
-## NOW: waiting on kama
+## NOW: the first publish
+
+What `@kama/gpu`'s and `@kama/graphics`' first publishes wait on. WIN-24 and WIN-14 touch different parts and can be
+built at once, on two machines, each claimed first. WIN-15 follows both.
 
 | id | item | why |
 |---|---|---|
-| WIN-24 | **The driver retired**: trusted input and the pinned Chrome for Testing under `kama run`, once kama gives them | [detail](ROADMAP_DETAIL.md#retire-driver) |
+| WIN-24 | **The driver retired**: the trusted-input cases through `kama run`'s `input(steps:)` (kama's KR-378, built 0.9.967), and the pinned Chrome for Testing run with its own flags, as `@kama/gpu` runs it | [detail](ROADMAP_DETAIL.md#retire-driver) |
+| WIN-14 | **GLFW 3.5.1 vendored** and built by kama on every native target, in place of MSYS2's static library on Windows and the system's on Linux and macOS | [detail](ROADMAP_DETAIL.md#vendored-glfw) |
+| WIN-15 | **The first publish**, before `@kama/gpu`'s: `tests/` green on every target the package claims, the web in Chromium and Firefox, the stopgaps gone, GLFW vendored | [detail](ROADMAP_DETAIL.md#publish) |
 
 ## LATER: the rest of the browser's platform APIs, and every platform
 
@@ -43,5 +48,3 @@ a page can do with a canvas, a program can do with a window on every platform.
 | WIN-12 | **Linux and macOS**: X11, Wayland and Cocoa handles, run and tested there and on the Steam Deck | [detail](ROADMAP_DETAIL.md#desktop-platforms) |
 | WIN-13 | **Android**: the window from `std::app`'s `SurfaceReady` to `SurfaceLost`, its input, and focus from the lifecycle | [AGENTS.window.md, item 7](AGENTS.window.md#where-this-departs-from-kamas-design-s8-input) |
 | WIN-19 | **Every pointer sample**, for a drawing program: coalesced and predicted events, and high-rate input natively | [detail](ROADMAP_DETAIL.md#pointer-samples) |
-| WIN-14 | **GLFW vendored** in the package, in place of MSYS2's and the system's | [detail](ROADMAP_DETAIL.md#vendored-glfw) |
-| WIN-15 | **The first publish**, before `@kama/gpu`'s: `tests/` green on every target the package claims, the web in Chromium and Firefox, the stopgaps gone, GLFW vendored | [detail](ROADMAP_DETAIL.md#publish) |
