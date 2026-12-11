@@ -2,8 +2,9 @@
 # 2026-12-08: each project's CI builds the kama its own .kama-version pins, moved by each bump): the commit below, from a
 # clean clone. A bump is a commit of its own, made with the gate green on the new compiler, that moves these two lines
 # and raises every manifest's "kama" minimum to the same version, until the package is stable enough for a minimum of
-# its own (the owner, 2026-12-08). Locally the gate takes $KAMA, kyoten's pin being this one:
-#   KAMA=../kyoten/.kama-pin/kama.exe tools/test.sh
+# its own (the owner, 2026-12-08). Locally the gate takes $KAMA, a kama built from a clean clone at the commit below,
+# as kyoten makes its own pin (its AGENTS.kyoten.md § Build), which may name another commit:
+#   KAMA=<that build>/kama tools/test.sh
 #
 # 2026-12-08: first pin, 0.9.1085 (30480394), kyoten's, on which the gate was green in kyoten's sixty-sixth session.
 # 2026-12-09: 0.9.1085 -> 0.9.1103 (a664c29b), kyoten's, in kyoten's bump of its sixty-seventh session: `kama query`'s
@@ -16,5 +17,12 @@
 # `Quat.fromMat3`, `fromMat4` and `nearestTo` (KR-492), an Arena's rule checked (KR-493) and an `out` argument
 # filling only a hole (KR-495) among what moved; no source here names any of them. CI's emsdk stays 7.0.4. The
 # smoke here on it, as kyoten's rule has a bump run, and CI the rest.
-KAMA_VERSION=0.9.1111
-KAMA_BUILD=g6e2992f4
+# 2026-12-11: 0.9.1111 -> 0.9.1126 (be2d5e8c), this package's own, ahead of kyoten's 0.9.1113, for WIN-24: kama's
+# runner fixed the three gaps it found (KWIN-2 to KWIN-4: a wheel's place rounded, KR-508; an input run's Chromium
+# page made over the protocol, so it takes pointer lock, KR-509; Firefox's page given the focus before each request,
+# KR-510), and a made key on macOS carries no native code (KR-511). Also moved: std::math names each type by its
+# element (0.9.1112), std::num's WideU64 (0.9.1113), a float casts to an integer when its truncation fits (0.9.1120)
+# and a cast through a type parameter needs `Castable<T>` (0.9.1121); no source here changes for them, its casts being
+# of integers through no type parameter. CI's emsdk stays 7.0.4. The gate here on it, on the Mac, every leg.
+KAMA_VERSION=0.9.1126
+KAMA_BUILD=gbe2d5e8c
