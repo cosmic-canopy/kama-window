@@ -22,14 +22,12 @@ a page can do with a canvas, a program can do with a window on every platform.
 
 ## NOW: the first publish
 
-What `@kama/gpu`'s and `@kama/graphics`' first publishes wait on. WIN-24 and WIN-14 touch different parts and can be
-built at once, on two machines, each claimed first. WIN-15 follows both.
+What `@kama/gpu`'s and `@kama/graphics`' first publishes wait on. WIN-15 follows WIN-24.
 
 | id | item | why |
 |---|---|---|
 | WIN-24 | *Claimed: Mac, 2026-12-11.* **The driver retired**: the trusted-input cases through `kama run`'s `input(steps:)` (kama's KR-378, built 0.9.967), and the pinned Chrome for Testing run with its own flags, as `@kama/gpu` runs it | [detail](ROADMAP_DETAIL.md#retire-driver) |
-| WIN-14 | *Claimed: Windows, 2026-12-11.* **GLFW 3.5.1 vendored** and built by kama on every native target, in place of MSYS2's static library on Windows and the system's on Linux and macOS | [detail](ROADMAP_DETAIL.md#vendored-glfw) |
-| WIN-15 | **The first publish**, before `@kama/gpu`'s: `tests/` green on every target the package claims, the web in Chromium and Firefox, the stopgaps gone, GLFW vendored | [detail](ROADMAP_DETAIL.md#publish) |
+| WIN-15 | **The first publish**, before `@kama/gpu`'s: `tests/` green on every target the package claims, the web in Chromium and Firefox, the stopgaps gone | [detail](ROADMAP_DETAIL.md#publish) |
 
 ## LATER: the rest of the browser's platform APIs, and every platform
 

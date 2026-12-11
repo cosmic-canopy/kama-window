@@ -7,7 +7,7 @@
 
 #if defined(_WIN32)
 #include <windows.h>
-#include <GLFW/glfw3.h>
+#include "glfwkeys.h"
 #include "winseam.h"
 #include "kama_time.h"
 

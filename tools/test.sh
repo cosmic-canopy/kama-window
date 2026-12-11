@@ -274,6 +274,12 @@ case "$(uname -s)" in
     *) echo "skip the vendored SDL: it is built on Windows alone, until WIN-12" ;;
 esac
 
+# The vendored GLFW is the only GLFW (WIN-14, tools/vendor-glfw.sh): no manifest names a GLFW library or a system's, and
+# every GLFW header the package's C, the tests' and GLFW's units for this host reach is in third_party/. A machine with
+# a system GLFW (msys2's, Ubuntu's, Homebrew's) would otherwise build on it unseen, as this package did until WIN-14.
+step "the vendored GLFW is the only GLFW"
+must "tools/check-glfw.sh" tools/check-glfw.sh
+
 for mode in debug release; do
     step "native, $mode"
     flag=""

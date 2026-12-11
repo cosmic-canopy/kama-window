@@ -6,7 +6,7 @@ import { Tally, window::Key, window::PointerButton };
 export { keyTable, buttonTable };
 
 extern "winseam.h";
-extern "<GLFW/glfw3.h>";
+extern "glfwkeys.h";
 extern fn int32 winseam_glfw_key_to_hid(int32 glfw_key);
 extern fn int32 winseam_glfw_button_to_pointer(int32 glfw_button);
 

@@ -4,8 +4,8 @@ What this package **is**, written after each piece lands. Never speculative: wha
 tested. What comes next is [ROADMAP.md](ROADMAP.md), why the package departs from kama's design is
 [AGENTS.window.md](AGENTS.window.md), and its history is the git log and [CHANGELOG.md](CHANGELOG.md).
 
-**Where it stands** (2026-11-11, kama 0.9.911): a system window natively on Windows (GLFW 3.5.1, MSYS2's static
-build), on the web the page's canvas, and a headless window on every target, each with a counted native record, so a
+**Where it stands** (2026-11-11, kama 0.9.911): a system window natively on Windows (GLFW 3.5.1, vendored and built
+by kama since 2026-12-11), on the web the page's canvas, and a headless window on every target, each with a counted native record, so a
 GPU surface holds its window. The mouse, touch and a pen are one stream of pointer events, as the W3C's Pointer Events
 are. The window keeps what is held, and releases it on a focus change. Gamepads (2026-11-12): the browser's Gamepad API
 on the web, SDL3 natively on Windows, as events and state, with rumble, the mapping database and a raw view. Not
@@ -13,8 +13,18 @@ published.
 
 ## Using it
 
-`import { window::Window, window::Event, window::Key, … }`. Natively, Windows links GLFW statically (`libglfw3.a`);
-Linux and macOS link a system `glfw`, untried. On the web the package links its own JS library (`js/winseam.js`).
+`import { window::Window, window::Event, window::Key, … }`. On the web the package links its own JS library
+(`js/winseam.js`).
+
+Natively the package compiles GLFW 3.5.1 itself, vendored in `third_party/glfw/` (`tools/vendor-glfw.sh`,
+`third_party/glfw/VENDORED.md`: zlib/libpng), so a consumer installs no GLFW (WIN-14, 2026-12-11). Each OS builds the
+backend GLFW's own CMake build gives it, with the same sources and defines: Win32 on Windows, linking the system's
+`gdi32`; X11 on Linux, which needs X11's development headers to build (Debian's `libx11-dev`, `libxrandr-dev`,
+`libxinerama-dev`, `libxcursor-dev`, `libxi-dev` and `libxext-dev`) and loads X11's libraries itself at run time, with
+Wayland not built yet, so a Wayland desktop opens the window through XWayland (WIN-12); and Cocoa on macOS, linking
+Cocoa, IOKit, QuartzCore and CoreFoundation. GLFW's defines (`_GLFW_WIN32`, `UNICODE`, …) are each source's own,
+never a consumer's: each source compiles through a unit of its own in `third_party/glfw-config/<backend>/` that
+defines them and includes it.
 
 Natively on Windows the package also compiles SDL 3.4.18's gamepad subsystem, vendored in `third_party/` with
 SDL_GameControllerDB's Windows lines and Microsoft's GameInput header (`tools/vendor-sdl.sh`, `third_party/VENDORED.md`:
@@ -328,6 +338,9 @@ A window's system handles, holding its native record. It is a resource, and `Cop
 
 `tools/test.sh` is the gate. It runs:
 - `kama check` on the package and its tests;
+- `tools/check-glfw.sh`: no manifest names GLFW but by the vendored tree's paths, and every GLFW header the package's C,
+  the tests' and GLFW's units for the host reach, preprocessed as kama's build looks, is in `third_party/`, never a
+  system GLFW's;
 - `tests/`, one program, natively, debug and release: 313 cases. They cover:
   - the queue's order, coalescing and drops on a headless window;
   - what is held, on a headless window (`tests/src/held.kama`): the pairing of ups and downs, `Key::Unknown`, the

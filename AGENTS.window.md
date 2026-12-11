@@ -37,16 +37,17 @@ with Pointer Events on every backend (WIN-3, built), and a window's pixel size t
 Gamepads are built (2026-11-12, item 9): on the web through the Gamepad API, natively through SDL3, vendored, on
 Windows so far. `tests/` runs natively, under node and in every headless browser present (item 10): under `kama run`
 in Edge and the pinned Firefox, and through the driver in the pinned Chrome for Testing, every case. Retiring the
-driver waits on kama (WIN-24). `tools/test.sh` passes before every commit.
+driver waits on kama (WIN-24). GLFW 3.5.1 is vendored (2026-12-11, `tools/vendor-glfw.sh`): Win32, X11 and Cocoa, each
+built as GLFW's own CMake builds it, with its defines in a unit per source, never in `cflags`, so no machine installs
+GLFW. `tools/test.sh` passes before every commit.
 
 ## Where this departs from kama's design (s8-input)
 
 **The package is standalone and held to production grade, and its first consumer drives what that means** (the
 owner, 2026-11-08: "The bar is production grade general solutions"). kama's design is where it started. Each departure
 is recorded here with its reason, and the owner relays them to kama. **Kept** marks the production answer. A
-**stopgap** is fixed before the first publish, and says what replaces it. Not departures but not built yet: the web
-half, gamepads, vendored GLFW (FFD vendors 3.4 in `gfx/third_party/glfw`), and native handles beyond Win32 (X11,
-Wayland, Cocoa). kama reviewed this list on 2026-11-08 (`../kama-notes-for-kyoten.md`); its points are folded in below.
+**stopgap** is fixed before the first publish, and says what replaces it. Not departures but not built yet: native
+handles beyond Win32 (X11, Wayland, Cocoa), and GLFW's Wayland backend. kama reviewed this list on 2026-11-08 (`../kama-notes-for-kyoten.md`); its points are folded in below.
 
 1. **Kept: the ring is C for both kinds of window.** A headless window is the ring with no GLFW window behind it, so one
    queue is tested and a headless test never initialises GLFW (no display needed). GLFW 3.4's null platform was not

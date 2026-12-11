@@ -14,6 +14,10 @@
 #include "kama_time.h"
 
 #ifndef __EMSCRIPTEN__
+// The seam draws nothing, so GLFW brings no OpenGL header: a Linux machine has one only with OpenGL's development
+// package, which building the window must not need (tools/check-glfw.sh holds it). Never a flag: GLFW's own sources
+// refuse it from outside.
+#define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 #if defined(_WIN32)
 #define GLFW_EXPOSE_NATIVE_WIN32

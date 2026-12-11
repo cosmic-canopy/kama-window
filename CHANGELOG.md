@@ -5,6 +5,15 @@ package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **GLFW vendored** (WIN-14, 2026-12-11, kama 0.9.1111): the package compiles GLFW 3.5.1 itself on every native
+  target, so a program installs no GLFW, where Windows linked MSYS2's static library and Linux and macOS a system's.
+  Each OS builds the backend GLFW's own CMake build gives it, with the same sources and defines, read from GLFW's
+  `src/CMakeLists.txt` by `tools/vendor-glfw.sh` and checked against CMake's build: Win32 on Windows, Cocoa on macOS,
+  and X11 on Linux, Wayland waiting for WIN-12. GLFW's defines stay its own sources', never a consumer's. A program
+  needs no change; a machine building on Linux needs X11's development headers (Debian's `libx11-dev`,
+  `libxrandr-dev`, `libxinerama-dev`, `libxcursor-dev`, `libxi-dev` and `libxext-dev`) in place of GLFW's. The gate
+  holds that no manifest names a system GLFW and that every GLFW header reached is the vendored one
+  (`tools/check-glfw.sh`).
 - **Fixed: a key whose code point is no Unicode scalar value ended the program** (WIN-27, 2026-11-22, kama 0.9.1027).
   Since kama 0.9.1023 `cast<char>` traps on a surrogate or a value past U+10FFFF (its KR-441), and a `Text` event's
   code point was read with one. A page's own key event can carry a `key` that is a lone surrogate, and natively GLFW
