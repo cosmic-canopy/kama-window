@@ -14,6 +14,17 @@ package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `libxrandr-dev`, `libxinerama-dev`, `libxcursor-dev`, `libxi-dev` and `libxext-dev`) in place of GLFW's. The gate
   holds that no manifest names a system GLFW and that every GLFW header reached is the vendored one
   (`tools/check-glfw.sh`).
+- **Fixed: Firefox's mouse was pointer 0** (WIN-24, 2026-12-11, kama 0.9.1126). The W3C lets a browser number its
+  mouse 0 or 1, and Firefox numbers it 0, so a program that held the mouse as pointer 1, as SPEC § Pointer says and
+  natively it is, lost it in Firefox. The mouse is now pointer 1 in every browser, and a pen or touch the browser
+  numbers 1 takes the 0 the mouse gave up, so no two pointers share an id. A program needs no change. Found by the
+  browser leg's first trusted input in Firefox; `tests/` gains 2 cases in each browser.
+- **The browser leg runs every case in every browser under `kama run`, and the driver is retired** (WIN-24,
+  2026-12-11, AGENTS.window.md item 12). The trusted input (a click, keys, a drag, a touch, a wheel and pointer lock)
+  is made by `kama run`'s runner through `std::app::runner`'s `input(steps:)` (kama's KR-378), in Chromium and in
+  Firefox, whose own input had gone untested; the pinned Chrome for Testing runs under `kama run` with its own flags
+  from `tools/browsers.mjs`. `tools/webtest.mjs` is gone, and a browser's run that skips a case fails. `tests/` gains
+  a real wheel over the canvas, in each browser.
 - **Fixed: a key whose code point is no Unicode scalar value ended the program** (WIN-27, 2026-11-22, kama 0.9.1027).
   Since kama 0.9.1023 `cast<char>` traps on a surrogate or a value past U+10FFFF (its KR-441), and a `Text` event's
   code point was read with one. A page's own key event can carry a `key` that is a lone surrogate, and natively GLFW

@@ -303,7 +303,7 @@ unsafe fn uint8 appMain() {
     return webFinish(t: give t);
 }
 
-// The last line a run prints, which tools/webtest.mjs reads in the browser; the exit status.
+// The last line a run prints, which `kama run` reads in the browser as tools/test.sh does natively; the exit status.
 fn uint8 summary(ref Tally t) {
     int32 runs = t.count();
     int32 failed = t.failed();

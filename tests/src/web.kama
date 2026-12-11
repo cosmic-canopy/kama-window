@@ -1,18 +1,20 @@
 file @compileFor(ARCH_WASM32);
 // WIN-3: a window on a canvas (AGENTS.window.md item 8). Under node there is no page, and opening refuses. In a browser
-// the window opens on #canvas (tests/web/shell.html), in one of two runs (AGENTS.window.md item 10), each at a device
-// scale of 1.5: under `kama run --target WASM --scale 1.5`, or under tools/webtest.mjs, the driver, which passes
-// `--driver` and performs trusted input. Without the driver, the cases that need trusted input are skipped, and at
-// another scale the scale cases, each saying so. Then:
+// the window opens on #canvas (tests/web/shell.html), under `kama run --target WASM --scale 1.5` (AGENTS.window.md items
+// 10 and 12), so at a device scale of 1.5; at another scale the scale cases are skipped, each saying so. Then:
 // - `webWindow` holds what follows at once: DOM events dispatched at the page's elements, the web's equivalent of the
 //   Win32 messages natively, reach the window's listeners before the dispatch returns, and `pump()` takes them;
 // - `webFinish` holds what takes the browser's own time or input: a resize, which the ResizeObserver reports between
-//   frames, and trusted input the driver performs on request (a click, keys, a touch, pointer lock). It runs as an App,
-//   one step a tick, and prints the summary when done.
+//   frames, and trusted input the program asks its runner for (`std::app::runner`'s `input(steps:)`, kama's KR-378): a
+//   click, keys, a drag, a touch, a wheel and pointer lock, which the browser makes as the user's (WIN-24). It runs as
+//   an App, one step a tick, and prints the summary when done.
 
 import {
     core::println, core::env::args, core::env::Args,
     std::app::App, std::app::Lifecycle, std::app::run, std::app::Pace, std::app::quit,
+    std::app::runner::input, std::app::runner::Step, std::app::runner::Pointer as Made, std::app::runner::Button,
+    std::app::runner::Request, std::app::runner::RequestStatus, std::app::runner::RunnerError,
+    std::collections::DynamicArray, std::time::Duration,
     Tally, describe, quietly, drained, expectDrained, summary, webPadCases, webTimeCases, webScalarCases,
     window::Window, window::WindowError, window::WindowOptions, window::Event, window::Pointer, window::CursorMode,
     window::Size, window::NativeWindow, window::NativeKind,
@@ -37,13 +39,19 @@ extern fn int32 windowtests_style_is(UnsafeConstPtr<cchar> sel, UnsafeConstPtr<c
 extern fn int32 windowtests_attr_is(UnsafeConstPtr<cchar> sel, UnsafeConstPtr<cchar> name, UnsafeConstPtr<cchar> value);
 extern fn void windowtests_set_style(UnsafeConstPtr<cchar> sel, UnsafeConstPtr<cchar> prop, UnsafeConstPtr<cchar> value);
 extern fn void windowtests_backing(UnsafeConstPtr<cchar> sel, UnsafePtr<int32> width, UnsafePtr<int32> height);
-extern fn int32 windowtests_acked();
+extern fn void windowtests_client_at(UnsafeConstPtr<cchar> sel, float64 x, float64 y, UnsafePtr<float64> cx,
+                                      UnsafePtr<float64> cy);
+extern fn float64 windowtests_scrolled();
+extern fn float64 windowtests_scrollable();
+extern fn void windowtests_scroll_top();
+extern fn void windowtests_exit_lock();
 extern fn float64 windowtests_device_scale();
 extern fn int32 windowtests_locked(UnsafeConstPtr<cchar> sel);
 extern fn int32 windowtests_report_sizes(UnsafeConstPtr<cchar> sel, float64 width, float64 height, int32 fw, int32 fh,
                                          float64 scale);
 
-// The frames the window on #widthonly must hold still through: the run without the driver reaches its hold after 42.
+// The frames the window on #widthonly must hold still through, at the least: a run reaches its hold after the trusted
+// steps, well past it, and one whose runner cannot make them after 42.
 comptime int32 HOLD_TICKS = 30;
 
 // ---- the page --------------------------------------------------------------------------------------------------------
@@ -136,24 +144,25 @@ unsafe fn void check(ref Tally t, const ref string name, bool ok, const ref stri
     if (ok) { t.verdict(name: name, why: ""); } else { t.verdict(name: name, why: why); }
 }
 
-// Whether tools/webtest.mjs runs the program (`--driver`): it performs trusted input, which a page cannot do itself, nor
-// `kama run` yet (kama's KR-378).
-unsafe fn bool driven() {
+// Whether the page is at the device scale of 1.5 the scale cases are written for, where pixels are not CSS pixels: the
+// gate's runs set it (`kama run --scale 1.5`). At the display's own scale, 1 headless, the cases would say nothing.
+unsafe fn bool atTestScale() { return windowtests_device_scale() == 1.5; }
+
+// Whether the gate says this run's browser differs as `--<name>` (tools/test.sh's `legDifferences`, as @kama/gpu's): what
+// the browser makes of the runner's input, measured, where a case cannot hold one answer in every browser. The gate
+// passes a browser its differences and no other's, so a case written for one fails in the other.
+unsafe fn bool differs(const ref string name) {
+    string flag = "--" + name;
     Args a = args();
     int32 i = 0;
     while (i < a.count()) {
         Optional<string> one = a.get(at: i);
-        bool found = match (one) { case Some(value: s): s == "--driver"; case None: false; };
+        bool found = match (one) { case Some(value: s): s == flag; case None: false; };
         if (found) { return true; }
         i = i + 1;
     }
     return false;
 }
-
-// Whether the page is at the device scale of 1.5 the scale cases are written for, where pixels are not CSS pixels: both
-// of this package's runs set it (`kama run --scale 1.5`, and the driver). At the display's own scale, 1 headless, the
-// cases would say nothing.
-unsafe fn bool atTestScale() { return windowtests_device_scale() == 1.5; }
 
 // A case written for a device scale of 1.5: skipped, saying so, at any other.
 unsafe fn void scaledCheck(ref Tally t, const ref string name, bool ok, const ref string why) {
@@ -419,6 +428,27 @@ unsafe fn void pointers(ref Tally t, ref Window w) {
     expectPumped(t: t, w: w, name: "two pointers' moves do not coalesce across each other in the page's queue either",
                  want: "PointerMove mouse1 1 1 2 0 [0]; PointerMove touch9 2 2 0 0 [0]; PointerMove mouse1 3 3 2 2 [0]");
 
+    // The W3C lets a browser number its mouse 0 or 1: Firefox's is 0, Chromium's 1 (measured under `kama run`, WIN-24).
+    // The window's mouse is 1 in every browser, as natively, and a pointer the browser numbers 1 that is not the mouse
+    // takes the 0 the mouse gave up, so no two pointers share an id.
+    bool f1 = pointer(type: "pointermove", id: 0, kind: 0, x: 4.0, y: 4.0, button: -1, buttons: 0);
+    bool f2 = pointer(type: "pointerdown", id: 0, kind: 0, x: 4.0, y: 4.0, button: 0, buttons: 1);
+    bool f3 = pointer(type: "pointerup", id: 0, kind: 0, x: 4.0, y: 4.0, button: 0, buttons: 0);
+    expectPumped(t: t, w: w, name: "a mouse the browser numbers 0, as Firefox does, is pointer 1",
+                 want: "PointerMove mouse1 4 4 0 0 [0]; PointerDown mouse1 0 0 [1]; PointerUp mouse1 0 0 [0]");
+    bool f4 = pointer(type: "pointerdown", id: 1, kind: 1, x: 6.0, y: 6.0, button: 0, buttons: 1);
+    bool f5 = pointer(type: "pointerup", id: 1, kind: 1, x: 6.0, y: 6.0, button: 0, buttons: 0);
+    string penDown1 = "pointerdown";
+    string penUp1 = "pointerup";
+    bool f6 = windowtests_pointer(sel: sel.cstr(), type: penDown1.cstr(), id: 1, kind: 2, x: 7.0, y: 7.0, button: 0,
+                                  buttons: 1, pressure: 0.5, tilt_x: 0.0, tilt_y: 0.0, twist: 0.0, width: 1.0,
+                                  height: 1.0, primary: 1) == 1;
+    bool f7 = windowtests_pointer(sel: sel.cstr(), type: penUp1.cstr(), id: 1, kind: 2, x: 7.0, y: 7.0, button: 0,
+                                  buttons: 0, pressure: 0.0, tilt_x: 0.0, tilt_y: 0.0, twist: 0.0, width: 1.0,
+                                  height: 1.0, primary: 1) == 1;
+    expectPumped(t: t, w: w, name: "a touch or a pen the browser numbers 1 is pointer 0, out of the mouse's way",
+                 want: "PointerDown touch0 0 0 [1]; PointerUp touch0 0 0 [0]; PointerDown pen0 0 0 [1]; PointerUp pen0 0 0 [0]");
+
     bool menu = windowtests_context_menu(sel: sel.cstr()) == 1;
     check(t: t, name: "the context menu is taken from the page, so the right button is the program's", ok: !menu,
           why: "the page kept it");
@@ -665,39 +695,102 @@ unsafe fn void webWindow(ref Tally t) {
 
 // ---- over the browser's own time and input ---------------------------------------------------------------------------
 
-// The trusted cases, one step a tick. A step checks what the last one's requests did, then makes its own: a request is
-// printed for tools/webtest.mjs, and the next step waits for it to be done and for a few frames more.
+// The trusted cases, one step a tick. A step checks what the last one's input did, then asks for its own: the runner
+// that started the program makes it as the user's, over the browser's automation protocol (`std::app::runner`'s
+// `input(steps:)`, kama's KR-378; WIN-24), and the next step waits for its answer, `Done` once the page has drawn since,
+// and for a few frames more. A step's positions are the viewport's CSS pixels, mapped from a canvas's content box by the
+// page (`windowtests_client_at`), where the window reports them.
 // `steady` is a window on #widthonly under `sizedByPage`, open through every step: a canvas the page sizes on one axis
 // must hold still over the browser's frames (WIN-21).
 type resource WebRun implements App {
     Tally tally;
     Window window;
     Window steady;
+    DynamicArray<Step> steps;      // the input this step asks for, sent at its end
+    DynamicArray<Request> asked;   // every request sent; the last is the one awaited
+    isize heard = 0;               // how many of them were answered
     int32 step = 0;
-    int32 seq = 0;
-    int32 awaited = 0;
     int32 settle = 0;
     int32 ticks = 0;
-    bool held = false;       // the one-axis hold was checked: every run reaches it, with the driver or without
-    bool holdNext = false;   // without the driver, the hold follows step 3
+    bool held = false;       // the one-axis hold was checked: every run reaches it
+    bool holdNext = false;   // the hold comes next: the runner could not make the steps
 
     public ctor make(Tally tally, Window window, Window steady) {
         this.tally = give tally;
         this.window = give window;
         this.steady = give steady;
+        this.steps = DynamicArray.empty();
+        this.asked = DynamicArray.empty();
     }
 
     public fn bool tick() { return this.next(); }
     public fn void lifecycle(Lifecycle event) { }
 
-    // A request to the driver; the next step waits for it.
-    fn void request(const ref string what) {
-        this.seq = this.seq + 1;
-        int32 n = this.seq;
-        println(s: "webtest: ${n} ${what}");
-        this.awaited = n;
-        this.settle = 3;
+    // ---- the input a step asks for ----
+
+    // A pointer moved to x, y in `sel`'s content box.
+    unsafe fn void moveTo(Made p, const ref string sel, float64 x, float64 y) {
+        float64 cx = 0.0;
+        float64 cy = 0.0;
+        windowtests_client_at(sel: sel.cstr(), x: x, y: y, cx: addr(of: cx), cy: addr(of: cy));
+        this.steps.add(item: Step::Move(pointer: p, x: cx, y: cy));
     }
+    fn void press(Made p) { this.steps.add(item: Step::Press(pointer: p, button: Button::Left)); }
+    fn void release(Made p) { this.steps.add(item: Step::Release(pointer: p, button: Button::Left)); }
+    // The mouse's left button clicked at x, y in #canvas's content box.
+    unsafe fn void click(float64 x, float64 y) {
+        this.moveTo(p: Made::Mouse, sel: "#canvas", x: x, y: y);
+        this.press(p: Made::Mouse);
+        this.release(p: Made::Mouse);
+    }
+    fn void keyDown(const ref string code) { this.steps.add(item: Step::KeyDown(code: copy code)); }
+    fn void keyUp(const ref string code) { this.steps.add(item: Step::KeyUp(code: copy code)); }
+    fn void tap(const ref string code) {
+        this.keyDown(code: code);
+        this.keyUp(code: code);
+    }
+
+    // This step's input, asked of the runner; the next step waits for its answer. A program no runner started hears
+    // `NoRunner` at once: the gate runs every page under `kama run`, so that fails, and the hold comes next.
+    unsafe fn bool send() {
+        Result<Request, RunnerError> made = input(steps: this.steps);
+        this.steps.clear();
+        match (give made) {
+            case Ok(value: r): { this.asked.add(item: give r); }
+            case Err(error: e): {
+                string why = e.message();
+                this.tally.verdict(name: "the runner makes the browser's steps as the user's", why: why);
+                this.holdNext = true;
+                this.settle = 30;
+                return true;
+            }
+        };
+        this.settle = 3;
+        return true;
+    }
+
+    // Whether the last request was answered. A refusal is a failed case, named by the step that asked.
+    unsafe fn bool answered() {
+        isize n = this.asked.length();
+        if (this.heard == n) { return true; }
+        RequestStatus status = this.asked[n - 1].status();
+        bool pending = false;
+        string refused = "";
+        match (status) {
+            case Pending: { pending = true; }
+            case Done: { }
+            case Refused(reason: r): { refused = copy r; }
+        };
+        if (pending) { return false; }
+        this.heard = n;
+        if (!refused.isEmpty()) {
+            int32 at = this.step;
+            this.tally.verdict(name: "the runner makes step ${at}'s input", why: refused);
+        }
+        return true;
+    }
+
+    // ---- the steps ----
 
     unsafe fn bool next() {
         this.ticks = this.ticks + 1;
@@ -705,7 +798,7 @@ type resource WebRun implements App {
             this.tally.verdict(name: "the browser's steps finish", why: "stuck at step ${this.step}");
             return this.done();
         }
-        if (windowtests_acked() < this.awaited) { return true; }
+        if (!this.answered()) { return true; }
         if (this.settle > 0) { this.settle = this.settle - 1; return true; }
         this.step = this.step + 1;
         return this.run();
@@ -747,14 +840,8 @@ type resource WebRun implements App {
             scaledCheck(t: this.tally, name: "and its pixels follow, exact from the device-pixel box",
                   ok: sz.width == 400 && px.width == 600 && px.height == 300 && b.width == 600,
                   why: "${sz.width} logical, ${px.width}×${px.height} pixels, backing ${b.width}");
-            if (!driven()) {
-                println(s: "skip the trusted-input steps, a real click, keys, a drag, a touch and pointer lock: they need the driver (kama's KR-378)");
-                this.holdNext = true;   // the hold comes next, after frames enough for the page to have moved it
-                this.settle = 30;
-                return true;
-            }
-            this.request(what: "click #canvas 30 30");
-            return true;
+            this.click(x: 30.0, y: 30.0);
+            return this.send();
         }
         if (s == 4) {
             string got = pumped(w: this.window);
@@ -762,9 +849,9 @@ type resource WebRun implements App {
             check(t: this.tally, name: "a real click focuses the canvas, then gives its down and up",
                   ok: got.contains(substring: "Focus true; ") && got.contains(substring: "PointerDown mouse1 0 0 [1]; PointerUp mouse1 0 0 [0]"),
                   why: "got `${got}`");
-            this.request(what: "key tap KeyW w 87");
-            this.request(what: "key tap Tab Tab 9");
-            return true;
+            this.tap(code: "KeyW");
+            this.tap(code: "Tab");
+            return this.send();
         }
         if (s == 5) {
             expectPumped(t: this.tally, w: this.window, name: "real keys reach the canvas, and Tab stays in it",
@@ -772,30 +859,39 @@ type resource WebRun implements App {
             check(t: this.tally, name: "the canvas keeps the focus after Tab", ok: active(sel: "#canvas"),
                   why: "it lost it");
             focusOn(sel: "#field");
-            this.request(what: "key down KeyS s 83");
-            return true;
+            this.keyDown(code: "KeyS");
+            return this.send();
         }
         if (s == 6) {
             focusOn(sel: "#canvas");
-            this.request(what: "key up KeyS s 83");
-            return true;
+            this.keyUp(code: "KeyS");
+            return this.send();
         }
         if (s == 7) {
             expectPumped(t: this.tally, w: this.window,
                          name: "a key pressed in the page's field and let go on the canvas: its up is dropped (item 5, measured)",
                          want: "Focus false; Focus true");
-            this.request(what: "press #canvas 10 10");
-            this.request(what: "move #canvas 10 260");      // below the canvas, over the page's next element
-            this.request(what: "release #canvas 10 260");
-            return true;
+            this.moveTo(p: Made::Mouse, sel: "#canvas", x: 10.0, y: 10.0);
+            this.press(p: Made::Mouse);
+            this.moveTo(p: Made::Mouse, sel: "#canvas", x: 10.0, y: 260.0);   // below the canvas, over the page's next element
+            this.release(p: Made::Mouse);
+            return this.send();
         }
         if (s == 8) {
             string got = pumped(w: this.window);
             println(s: "measured: a drag out of the canvas gives `${got}`");
             check(t: this.tally, name: "a drag released outside the canvas still ends in its up (pointer capture)",
                   ok: got.contains(substring: "PointerUp mouse1 0 0 [0]"), why: "got `${got}`");
-            this.request(what: "touch #canvas 20 20 80 20 4");
-            return true;
+            Made finger = Made::Touch(id: 1);
+            this.moveTo(p: finger, sel: "#canvas", x: 20.0, y: 20.0);
+            this.press(p: finger);
+            float64 x = 20.0;
+            while (x < 80.0) {
+                x = x + 15.0;
+                this.moveTo(p: finger, sel: "#canvas", x: x, y: 20.0);
+            }
+            this.release(p: finger);
+            return this.send();
         }
         if (s == 9) {
             string got = pumped(w: this.window);
@@ -804,32 +900,56 @@ type resource WebRun implements App {
                   ok: got.contains(substring: "PointerDown touch") && got.contains(substring: "PointerMove touch") &&
                       got.contains(substring: "PointerUp touch") && !got.contains(substring: "PointerCancel"),
                   why: "got `${got}`");
-            this.window.setCursor(mode: CursorMode::Locked);
-            this.request(what: "click #canvas 20 20");
-            return true;
+            float64 cx = 0.0;
+            float64 cy = 0.0;
+            string sel = "#canvas";
+            windowtests_client_at(sel: sel.cstr(), x: 40.0, y: 40.0, cx: addr(of: cx), cy: addr(of: cy));
+            this.steps.add(item: Step::Wheel(x: cx, y: cy, dx: 0.0, dy: 120.0));
+            return this.send();
         }
         if (s == 10) {
             string got = pumped(w: this.window);
+            float64 down = windowtests_scrolled();
+            float64 room = windowtests_scrollable();
+            println(s: "measured: a real wheel over the canvas gives `${got}`, the page scrolled ${down} of ${room}");
+            check(t: this.tally, name: "a real wheel over the canvas is a Scroll in pixels, down negative, and the page does not scroll",
+                  ok: got.contains(substring: "Scroll 0 -120 pixels") && room > 0.0 && down == 0.0,
+                  why: "got `${got}`, the page scrolled ${down} of ${room}");
+            windowtests_scroll_top();
+            this.window.setCursor(mode: CursorMode::Locked);
+            this.click(x: 20.0, y: 20.0);
+            return this.send();
+        }
+        if (s == 11) {
+            string got = pumped(w: this.window);
+            println(s: "measured: a click with the lock asked for gives `${got}`");
             check(t: this.tally, name: "a lock asked for takes at the next click", ok: got.contains(substring: "PointerLock true"),
                   why: "got `${got}`");
             string sel = "#canvas";
             check(t: this.tally, name: "and the canvas is the page's locked element", ok: windowtests_locked(sel: sel.cstr()) == 1,
                   why: "it is not");
-            this.request(what: "move #canvas 50 20");
-            return true;
+            this.moveTo(p: Made::Mouse, sel: "#canvas", x: 50.0, y: 20.0);
+            return this.send();
         }
-        if (s == 11) {
+        if (s == 12) {
             this.window.pump();
             Optional<TimedEvent> e = this.window.pollEvent();
+            // Firefox measures a made locked move from the pointer it re-centres, not from the last place (kama's
+            // targets.md, *`kama run` in a browser*), so its dx is not the move's 30; and it holds a locked pointer at
+            // a whole device pixel, where Chromium holds it within a millionth of the lock's place (both measured,
+            // WIN-24).
+            bool fromCentre = differs(name: "locked-move-from-centre");
+            float64 near = 0.01;
+            if (differs(name: "locked-at-whole-pixel")) { near = 0.5; }
             string why = "no event";
             match (e) {
                 case Some(value: v): {
                     match (v.event) {
                         case PointerMove(pointer: q, dx: dx, dy: dy): {
                             println(s: "measured: locked, a move of 30 CSS pixels is dx ${dx}, at ${q.x} ${q.y}");
-                            // A trusted position at a scale of 1.5 comes back within a millionth of a pixel.
-                            bool still = q.x > 19.99 && q.x < 20.01 && q.y > 19.99 && q.y < 20.01;
-                            if (dx > 0.0 && still) { why = ""; }
+                            bool still = q.x > 20.0 - near && q.x < 20.0 + near && q.y > 20.0 - near && q.y < 20.0 + near;
+                            bool moved = fromCentre ? dx != 0.0 : dx > 29.99 && dx < 30.01;
+                            if (moved && still) { why = ""; }
                             else { why = "dx ${dx} at ${q.x} ${q.y}"; }
                         }
                         case _: { why = describe(e: v.event); }
@@ -839,21 +959,35 @@ type resource WebRun implements App {
             };
             check(t: this.tally, name: "locked, the pointer stands still and its motion is in dx", ok: why.isEmpty(), why: why);
             string rest = drained(w: this.window);
-            this.request(what: "key tap Escape Escape 27");
-            return true;
-        }
-        if (s == 12) {
-            expectPumped(t: this.tally, w: this.window,
-                         name: "Escape is the browser's while locked: it gives the lock back, and the program sees no Escape",
-                         want: "PointerLock false");
-            this.request(what: "wait 1600");
-            this.request(what: "click #canvas 20 20");
-            return true;
+            this.tap(code: "Escape");
+            return this.send();
         }
         if (s == 13) {
+            if (differs(name: "escape-keeps-lock")) {
+                // Firefox: a made Escape reaches the page as a key and the lock holds (kama's targets.md), where a
+                // person's gives the lock back; no runner makes that Escape there, so the page gives the lock back.
+                expectPumped(t: this.tally, w: this.window,
+                             name: "a made Escape in Firefox is the page's key, and the lock holds (a measured difference)",
+                             want: "KeyDown 41 0 false; KeyUp 41 0");
+                string sel = "#canvas";
+                check(t: this.tally, name: "and the canvas is still the page's locked element",
+                      ok: windowtests_locked(sel: sel.cstr()) == 1, why: "it is not");
+                windowtests_exit_lock();
+            } else {
+                expectPumped(t: this.tally, w: this.window,
+                             name: "Escape is the browser's while locked: it gives the lock back, and the program sees no Escape",
+                             want: "PointerLock false");
+            }
+            this.steps.add(item: Step::Pause(duration: Duration.fromMillis(ms: 1600i64)));
+            this.click(x: 20.0, y: 20.0);
+            return this.send();
+        }
+        if (s == 14) {
+            // In Firefox the page gave the lock back at step 13, after its Escape, and that arrives here first.
             string got = pumped(w: this.window);
+            bool given = !differs(name: "escape-keeps-lock") || got.contains(substring: "PointerLock false");
             check(t: this.tally, name: "the browser giving the lock back sets the mode to Normal: the next click does not lock",
-                  ok: !got.contains(substring: "PointerLock"), why: "got `${got}`");
+                  ok: given && !got.contains(substring: "PointerLock true"), why: "got `${got}`");
             this.holdCheck();
             return this.done();
         }

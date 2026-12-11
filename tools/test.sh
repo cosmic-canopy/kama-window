@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # tools/test.sh — @kama/window's gate: the tests program built debug and release and run natively, the wasm leg built
 # debug and release and run under node (its headless cases), and the browser leg: the same program built for the web,
-# debug and release, with its own page (tests/web/shell.html) and run headless in every browser tools/browsers.mjs finds
-# (AGENTS.window.md item 10): under `kama run --target WASM` in Edge and Chrome as installed and in the pinned Firefox,
-# skipping what needs the driver, and under tools/webtest.mjs, the driver, with `--driver`, in the pinned Chrome for
-# Testing (KAMA_BROWSER names one). A release page's JS is held to Closure's renaming (tools/closure-names.mjs).
+# debug and release, with its own page (tests/web/shell.html) and run headless under `kama run --target WASM` in every
+# browser tools/browsers.mjs finds (AGENTS.window.md items 10 and 12): Edge and Chrome as installed, and the pinned
+# Firefox and Chrome for Testing (KAMA_BROWSER names one), each case run, the trusted ones through `std::app::runner`. A
+# release page's JS is held to Closure's renaming (tools/closure-names.mjs).
 # KAMA_BROWSER_LEGS=0 leaves the browser leg out, saying so, and =1 fails one it would skip, as CI's runners differ
 # (kyoten's web-and-native.md § Decided, 2026-12-08, question 14); unset, a machine runs the browsers it has.
 #
@@ -154,6 +154,29 @@ closured() {
         failed=1
     else
         echo "ok   $leg: Closure ran over $js"
+    fi
+}
+# What a browser's run tells the program its browser does differently (WIN-24, measured under `kama run` on 2026-12-11):
+# Firefox measures a made move under pointer lock from the pointer it re-centred, holds a locked pointer at a whole device
+# pixel, and keeps the lock through a made Escape, which reaches the page as a key. Chromium and the native legs need
+# none. The program checks each difference as a case of its own, so the run still holds what Firefox does.
+legDifferences() {
+    case "$1" in
+        firefox) printf '%s\n' --locked-move-from-centre --locked-at-whole-pixel --escape-keeps-lock ;;
+        *) ;;
+    esac
+}
+# A browser's run skips nothing: every case runs in every browser since the runner makes the trusted input (WIN-24), and
+# the page is at a device scale of 1.5, so a skip means a run that lost its scale or the program a path.
+ranEvery() {
+    local log="$1" leg="$2" skipped
+    skipped="$(tr -d '\r' < "$log" | grep '^skip ' || true)"
+    if [ -n "$skipped" ]; then
+        echo "FAIL $leg skipped a case, where a browser's run skips none:"
+        echo "$skipped"
+        failed=1
+    else
+        echo "ok   $leg skipped nothing"
     fi
 }
 
@@ -381,14 +404,13 @@ fi
 # The browser legs, and what the gate says when one does not run (browserLegs, below): KAMA_BROWSER_LEGS=0 leaves each
 # out, saying so, as CI's Linux and Windows runners run; =1 fails a leg that would be skipped, as CI's macOS runner runs,
 # which holds them (kyoten's web-and-native.md § Decided, 2026-12-08, question 14); unset, each machine runs the
-# browsers it has. From kyoten's tools/test.sh, a leg here a list of tools/browsers.mjs: `run`, under `kama run`, and
-# `driver`, under tools/webtest.mjs. Held on a crafted folder with a pinned Firefox and Chrome for Testing in it, and on
-# an empty one.
+# browsers it has. From kyoten's tools/test.sh. Held on a crafted folder with a pinned Firefox and Chrome for Testing in
+# it, and on an empty one.
 step "the browser legs switch (KAMA_BROWSER_LEGS, browserLegs), crafted"
 LEGS_LEFT_OUT="KAMA_BROWSER_LEGS=0, left out on this runner (kyoten's web-and-native.md § Decided, 2026-12-08)"
-# browserLegs <list> <leg>: $browsers is what tools/browsers.mjs names for the list, else empty, the gate saying why.
+# browserLegs <leg>: $browsers is what tools/browsers.mjs names, else empty, the gate saying why.
 browserLegs() {
-    local which="$1" leg="$2" said status=0
+    local leg="$1" which=run said status=0
     browsers=""
     if ! command -v node >/dev/null 2>&1; then
         if [ "${KAMA_BROWSER_LEGS:-}" = 1 ]; then echo "FAIL $leg: KAMA_BROWSER_LEGS=1, and there is no node on PATH"; failed=1
@@ -416,59 +438,73 @@ if command -v node >/dev/null 2>&1; then
         tests/out/browsers-none
     : > "$ff/core/firefox.exe"; : > "$ff/firefox/firefox"; : > "$ff/Firefox.app/Contents/MacOS/firefox"
     : > "$cft/chrome-win64/chrome.exe"; : > "$cft/chrome-linux64/chrome"; : > "$cftMac/Google Chrome for Testing"
-    # A case: its name, what the gate must say, then the list, KAMA_BROWSER_LEGS (or "unset"), the pinned folder, $wasm,
-    # and the browser KAMA_BROWSER names, if any.
+    # A case: its name, what the gate must say, then KAMA_BROWSER_LEGS (or "unset"), the pinned folder, $wasm, and the
+    # browser KAMA_BROWSER names, if any.
     legsCase() {
-        local name="$1" want="$2" which="$3" legs="$4" pinned="$5" haswasm="$6" named="${7:-}"
+        local name="$1" want="$2" legs="$3" pinned="$4" haswasm="$5" named="${6:-}"
         gateCase "$name" "$want" "$(failed=0; wasm="$haswasm"
             if [ -n "$named" ]; then export KAMA_BROWSER="$named"; else unset KAMA_BROWSER; fi
             export KAMA_BROWSERS_INSTALLED=0 KAMA_BROWSERS="$pinned"
             if [ "$legs" = unset ]; then unset KAMA_BROWSER_LEGS; else export KAMA_BROWSER_LEGS="$legs"; fi
-            browserLegs "$which" leg > tests/out/legs-said.txt
+            browserLegs leg > tests/out/legs-said.txt
             cat tests/out/legs-said.txt; echo "failed=$failed named=$(grep -c . <<< "$browsers" || true)")"
     }
     fake=tests/out/browsers-fake none=tests/out/browsers-none
     leftOut="skip leg: $LEGS_LEFT_OUT"$'\n'"failed=0 named=0"
-    legsCase "run, unset: a pinned Firefox is named" "failed=0 named=1" run unset "$fake" 1
-    legsCase "driver, unset: a pinned Chrome for Testing is named" "failed=0 named=1" driver unset "$fake" 1
-    legsCase "run, unset, none pinned: the leg is skipped, saying so" \
+    legsCase "unset: the pinned Firefox and Chrome for Testing are both named" "failed=0 named=2" unset "$fake" 1
+    legsCase "unset, none pinned: the leg is skipped, saying so" \
         "skip leg: tools/browsers.mjs run finds no browser (pin one under ~/browsers, or set KAMA_BROWSER)"$'\n'"failed=0 named=0" \
-        run unset "$none" 1
-    legsCase "driver, unset, KAMA_BROWSER naming Firefox, which the driver cannot drive: skipped, saying so" \
-        "skip leg: tools/browsers.mjs driver finds no browser (pin one under ~/browsers, or set KAMA_BROWSER)"$'\n'"failed=0 named=0" \
-        driver unset "$fake" 1 "$ff/core/firefox.exe"
-    legsCase "run, 0 leaves the leg out though a browser is pinned, saying so" "$leftOut" run 0 "$fake" 1
-    legsCase "driver, 0 leaves the leg out though a browser is pinned, saying so" "$leftOut" driver 0 "$fake" 1
-    legsCase "0 leaves it out with no emcc too, saying why" "$leftOut" run 0 "$fake" 0
-    legsCase "run, 0 leaves out a browser KAMA_BROWSER names" "$leftOut" run 0 "$none" 1 "$ff/core/firefox.exe"
-    legsCase "driver, 0 leaves out a browser KAMA_BROWSER names" "$leftOut" driver 0 "$none" 1 "$cft/chrome-win64/chrome.exe"
-    legsCase "run, unset: KAMA_BROWSER alone is named" "failed=0 named=1" run unset "$none" 1 "$ff/core/firefox.exe"
-    legsCase "run, 1 with a pinned browser names it" "failed=0 named=1" run 1 "$fake" 1
-    legsCase "driver, 1 with a pinned browser names it" "failed=0 named=1" driver 1 "$fake" 1
-    legsCase "run, 1 with none pinned fails" \
-        "FAIL leg: KAMA_BROWSER_LEGS=1, and tools/browsers.mjs run finds no browser"$'\n'"failed=1 named=0" run 1 "$none" 1
-    legsCase "driver, 1 with none pinned fails" \
-        "FAIL leg: KAMA_BROWSER_LEGS=1, and tools/browsers.mjs driver finds no browser"$'\n'"failed=1 named=0" driver 1 "$none" 1
+        unset "$none" 1
+    legsCase "0 leaves the leg out though browsers are pinned, saying so" "$leftOut" 0 "$fake" 1
+    legsCase "0 leaves it out with no emcc too, saying why" "$leftOut" 0 "$fake" 0
+    legsCase "0 leaves out a browser KAMA_BROWSER names" "$leftOut" 0 "$none" 1 "$ff/core/firefox.exe"
+    legsCase "unset: KAMA_BROWSER alone is named" "failed=0 named=1" unset "$fake" 1 "$ff/core/firefox.exe"
+    legsCase "1 with pinned browsers names them" "failed=0 named=2" 1 "$fake" 1
+    legsCase "1 with none pinned fails" \
+        "FAIL leg: KAMA_BROWSER_LEGS=1, and tools/browsers.mjs run finds no browser"$'\n'"failed=1 named=0" 1 "$none" 1
     legsCase "1 with no emcc fails, a skipped leg" \
-        "FAIL leg: KAMA_BROWSER_LEGS=1, and there is no emcc on PATH to build its page"$'\n'"failed=1 named=0" run 1 "$fake" 0
+        "FAIL leg: KAMA_BROWSER_LEGS=1, and there is no emcc on PATH to build its page"$'\n'"failed=1 named=0" 1 "$fake" 0
     legsCase "unset with no emcc skips, saying so" \
         "skip leg: no emcc or node on PATH (run from an interactive UCRT64 shell, bash -lic)"$'\n'"failed=0 named=0" \
-        run unset "$fake" 0
-    legsCase "run, another value is refused, never read as unset" \
+        unset "$fake" 0
+    legsCase "another value is refused, never read as unset" \
         "FAIL tools/browsers.mjs run: exit 2: browsers: KAMA_BROWSER_LEGS is '2', where 0, 1 or unset"$'\n'"failed=1 named=0" \
-        run 2 "$fake" 1
-    legsCase "driver, another value is refused, never read as unset" \
-        "FAIL tools/browsers.mjs driver: exit 2: browsers: KAMA_BROWSER_LEGS is 'yes', where 0, 1 or unset"$'\n'"failed=1 named=0" \
-        driver yes "$fake" 1
+        2 "$fake" 1
+    # What each pinned browser is, in each platform's folder layout, and so which differences and flags its run takes.
+    for b in "$ff/core/firefox.exe" "$ff/firefox/firefox" "$ff/Firefox.app/Contents/MacOS/firefox"; do
+        gateCase "a pinned Firefox is firefox: its run takes Firefox's differences (${b#"$ff/"})" "firefox" \
+            "$(node tools/browsers.mjs kind "$b" | tr -d '\r')"
+    done
+    for b in "$cft/chrome-win64/chrome.exe" "$cft/chrome-linux64/chrome" "$cftMac/Google Chrome for Testing"; do
+        gateCase "a pinned Chrome for Testing is chrome-for-testing (${b#"$cft/"})" "chrome-for-testing" \
+            "$(node tools/browsers.mjs kind "$b" | tr -d '\r')"
+    done
+    gateCase "Chrome for Testing runs at the scale and window, its network service unsandboxed, so it loads the page" \
+        "--scale 1.5 --window 1280x1024 --chromium-arg --disable-features=NetworkServiceSandbox" \
+        "$(node tools/browsers.mjs flags "$cft/chrome-win64/chrome.exe" | tr -d '\r' | tr '\n' ' ' | sed 's/ $//')"
+    gateCase "Firefox and Edge run at the scale and window alone" \
+        "--scale 1.5 --window 1280x1024|--scale 1.5 --window 1280x1024" \
+        "$(node tools/browsers.mjs flags "$ff/core/firefox.exe" | tr -d '\r' | tr '\n' ' ' | sed 's/ $//')|$(node tools/browsers.mjs flags 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' | tr -d '\r' | tr '\n' ' ' | sed 's/ $//')"
+    gateCase "an installed Edge is edge, and Chrome chrome: neither takes Firefox's differences" "edge chrome" \
+        "$(node tools/browsers.mjs kind 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' | tr -d '\r') $(node tools/browsers.mjs kind '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' | tr -d '\r')"
+    gateCase "Firefox's run tells the program what Firefox does differently" \
+        "--locked-move-from-centre --locked-at-whole-pixel --escape-keeps-lock" \
+        "$(legDifferences firefox | tr '\n' ' ' | sed 's/ $//')"
+    gateCase "Chromium's runs, the pinned and the installed, tell the program nothing" "||" \
+        "$(legDifferences chrome-for-testing)|$(legDifferences edge)|$(legDifferences chrome)"
+    printf 'build: debug\r\nok   a case\r\n' > tests/out/crafted-browser.log
+    gateCase "a browser's run that skips nothing passes" "ok   crafted skipped nothing"$'\n'"failed=0" \
+        "$(failed=0; ranEvery tests/out/crafted-browser.log crafted; echo "failed=$failed")"
+    printf 'skip a case: it needs a device scale of 1.5, and the page is at 1\r\n' >> tests/out/crafted-browser.log
+    gateCase "a browser's run that skips a case fails, naming it" \
+        "FAIL crafted skipped a case, where a browser's run skips none:"$'\n'"skip a case: it needs a device scale of 1.5, and the page is at 1"$'\n'"failed=1" \
+        "$(failed=0; ranEvery tests/out/crafted-browser.log crafted; echo "failed=$failed")"
 else
     echo "skip no node on PATH"
 fi
 
 step "browser leg, headless"
-browserLegs run "the browser leg under kama run"
-runList="$browsers"
-browserLegs driver "the browser leg under the driver"
-driverList="$browsers"
+browserLegs "the browser leg under kama run"
 if [ "$wasm" = 0 ]; then
     echo "skip the web pages: no emcc or node on PATH (run from an interactive UCRT64 shell, bash -lic)"
 elif ! "$KAMA" build tests/kama.json --target WASM -o tests/out/web-debug/windowtests.html > tests/out/build-web-debug.log 2>&1; then
@@ -479,47 +515,35 @@ elif ! "$KAMA" build tests/kama.json --release --target WASM -o tests/out/web-re
 else
     # The release page's JS: run through Closure, and every name js/winseam.js hands the browser kept, since most of the
     # paths that read them (a pad's rumble, pointer lock's raw motion) no headless case reaches. The tests' own JS too:
-    # its fake pads stand in for the browser's, and the driver sets its acknowledgement from outside the program.
+    # its fake pads stand in for the browser's.
     closured tests/out/web-release/windowtests.js "the release page"
     must "the release page keeps js/winseam.js's names" \
         node tools/closure-names.mjs js/winseam.js tests/out/web-release/windowtests.js
     must "the release page keeps tests/js/windowtests.js's names" \
         node tools/closure-names.mjs tests/js/windowtests.js tests/out/web-release/windowtests.js
-    # Under `kama run`, Firefox among the browsers, at a device scale of 1.5: the cases that need trusted input are
-    # skipped, each saying so (kama's KR-378). The scale cases run, so a run that skips one has failed to set the scale.
-    if [ -n "$runList" ]; then
+    # Under `kama run`, bounded since it has no time limit of its own, in every browser the leg names, at a device scale
+    # of 1.5 in a 1280 x 1024 window with each browser's own flags (tools/browsers.mjs flags), every case run: the
+    # trusted ones through the runner's input(steps:) (kama's KR-378, WIN-24), each run told what its browser does
+    # differently (legDifferences, above), and held to skip nothing (ranEvery).
+    if [ -n "$browsers" ]; then
         while IFS= read -r browser; do
+            name="${browser##*[/\\]}"
+            flags=()
+            while IFS= read -r f; do [ -n "$f" ] && flags+=("$f"); done < <(node tools/browsers.mjs flags "$browser" | tr -d '\r')
+            kind="$(node tools/browsers.mjs kind "$browser" | tr -d '\r')"
+            differences=()
+            while IFS= read -r f; do [ -n "$f" ] && differences+=("$f"); done < <(legDifferences "$kind")
             for mode in debug release; do
                 flag=""
                 [ "$mode" = release ] && flag="--release"
-                echo "-- kama run, $browser, $mode, at a device scale of 1.5"
+                echo "-- kama run, $browser, $mode${flags[*]:+ ${flags[*]}}${differences[*]:+ -- ${differences[*]}}"
                 log="tests/out/kama-run-$mode.log"
-                logged "kama run, $browser, $mode" "$log" bounded env KAMA_BROWSER="$browser" "$KAMA" run tests/kama.json \
-                    $flag --target WASM --headless --scale 1.5 --window 1280x1024
-                builtAs "$log" "$mode" "kama run, $browser, $mode"
-                if grep -q "needs a device scale of 1.5" "$log"; then
-                    echo "FAIL the run at a device scale of 1.5 skipped a scale case: the page was not at that scale"
-                    failed=1
-                fi
+                logged "kama run, $name, $mode" "$log" bounded env KAMA_BROWSER="$browser" "$KAMA" run tests/kama.json \
+                    $flag --target WASM --headless ${flags[@]+"${flags[@]}"} -- ${differences[@]+"${differences[@]}"}
+                builtAs "$log" "$mode" "kama run, $name, $mode"
+                ranEvery "$log" "kama run, $name, $mode"
             done
-        done <<< "$runList"
-    fi
-    # The driver, every case run: trusted input and a device scale of 1.5, in the pinned Chrome for Testing. Its run skips
-    # nothing that waits on the driver, or the program has failed to see `--driver` and passed by skipping.
-    if [ -n "$driverList" ]; then
-        while IFS= read -r browser; do
-            for mode in debug release; do
-                echo "-- the driver, $browser, $mode"
-                log="tests/out/driver-run-$mode.log"
-                logged "the driver, $browser, $mode" "$log" \
-                    node tools/webtest.mjs "tests/out/web-$mode" "windowtests.html?arg=--driver" --browser "$browser"
-                builtAs "$log" "$mode" "the driver, $browser, $mode"
-                if grep -q "needs a device scale of 1.5\|(kama's KR-378)" "$log"; then
-                    echo "FAIL the driver's run skipped a case: the program did not see --driver, or the page its scale"
-                    failed=1
-                fi
-            done
-        done <<< "$driverList"
+        done <<< "$browsers"
     fi
 fi
 

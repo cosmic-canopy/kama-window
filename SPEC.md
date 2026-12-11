@@ -213,8 +213,8 @@ license; without it, pads are read through XInput.
   time of the first event it counts, or, while the ring overflows, that of the up it keeps before it.
 
 - **`Mods`** are bits: `Shift`, `Control`, `Alt`, `Super`, `CapsLock` and `NumLock`, as in `(mods & Mods::Shift) != 0`.
-- **`Pointer`** is a plain value, a W3C PointerEvent's fields: `id` (the mouse is 1; each touch contact has its own,
-  never reused), `kind` (`PointerKind::Mouse`, `Touch` or `Pen`), `primary`, `x`, `y`, `buttons` (a bit per
+- **`Pointer`** is a plain value, a W3C PointerEvent's fields: `id` (the mouse is 1 on every backend, Firefox's too,
+  which numbers its own 0, and a pen or touch the browser numbers 1 is 0; each touch contact has its own, never reused), `kind` (`PointerKind::Mouse`, `Touch` or `Pen`), `primary`, `x`, `y`, `buttons` (a bit per
   `PointerButton`, what the window holds), `pressure` (0 to 1), `tiltX`, `tiltY` (degrees), `twist` (degrees), `width`
   and `height` (the contact's size). `Pointer.at(id:, kind:, x:, y:)` is a primary pointer of one unit, at rest, for
   `post`; `pressed(button:)` reads `buttons`.
@@ -394,9 +394,9 @@ A window's system handles, holding its native record. It is a resource, and `Cop
 - the same program under node: 204 cases, the headless ones, the DOM key table, and checks that opening a window
   refuses with no page.
 - the same program built for the web with its own page, `tests/web/shell.html`, in every browser `tools/browsers.mjs`
-  finds (`KAMA_BROWSER` names one), headless and at a device scale of 1.5: under `kama run --target WASM --scale 1.5` in
-  Edge, Chrome as installed and the pinned Firefox, 318 cases, every one but the trusted input; and through
-  `tools/webtest.mjs`, the driver, in the pinned Chrome for Testing, 329. Beside the headless ones (`tests/src/web.kama`):
+  finds (`KAMA_BROWSER` names one): Edge and Chrome as installed, and the pinned Firefox and Chrome for Testing, each
+  headless under `kama run --target WASM --scale 1.5 --window 1280x1024`, every case run: 355 in Chromium, and 356 in
+  Firefox, which checks one of its differences twice (below). Beside the headless ones (`tests/src/web.kama`):
   - the DOM key table, every key `Key` names against its DOM code, and none other (`tests/src/keys_web.kama`);
   - the browser's times (`tests/src/times.kama`): a key, its text, a pointer, two wheels coalesced, a size report, a
     blur and a focus each at its own time, two keys 30 ms apart keeping the gap, a page older than 4.3 s so a time fills both halves of
@@ -422,13 +422,16 @@ A window's system handles, holding its native record. It is a resource, and `Cop
     and one filling a parent sized by its children, each refused in the words below and left with its pixels and
     styles as they were, and still a window without `sizedByPage`; one sized by its width alone and one by its height
     alone, each opened at its layout;
-  - then, as an App between frames: a resize from the ResizeObserver, and the browser's own input on request (a
-    click, keys, a key let go on the canvas after it was pressed in the field, a drag released outside the canvas, a
-    touch drag, pointer lock at a click, a locked move, Escape, and no lock after the browser gave it back), with a
-    window on a canvas the page sizes on one axis open throughout, which must hold still (at least 30 frames; about 150
-    through the driver). Under `kama run` the trusted input is skipped, saying so, and the hold follows the resize.
-  `tools/webtest.mjs` (node, no npm packages) serves it, runs the browser over the DevTools protocol with a throwaway
-  profile at a device scale of 1.5, and reads the console to the summary line, an abort, an exception or a time limit.
-  A case that needs the browser's own behaviour asks the driver for trusted input (a click, a key, a touch) by printing
-  a request. A scale case at any scale but 1.5 is skipped, saying so, and `tools/test.sh` fails a run that skips one.
-  Skipped, and said so, with no browser, `emcc` or `node`.
+  - then, as an App between frames: a resize from the ResizeObserver, and the browser's own input, which `kama run`'s
+    runner makes as the user's (`std::app::runner`'s `input(steps:)`): a click, keys, a key let go on the canvas after
+    it was pressed in the field, a drag released outside the canvas, a touch drag, a wheel over the canvas (a `Scroll`
+    in pixels, the page not scrolled), pointer lock at a click, a locked move, Escape, and no lock after the browser
+    gave it back, with a window on a canvas the page sizes on one axis open throughout, which must hold still (at least
+    30 frames).
+
+  **What Firefox's made input does differently, the run tells the program** (`tools/test.sh`'s `legDifferences`, after
+  `--`), and each is a case of its own: a made move under pointer lock is measured from the pointer Firefox re-centred,
+  so only its motion is checked; a locked pointer is held at a whole device pixel; and a made Escape keeps the lock and
+  reaches the page as a key, so the program gives the lock back itself. A scale case at any scale but 1.5 is skipped,
+  saying so, and `tools/test.sh` fails a browser's run that skips any case. Skipped, and said so, with no browser,
+  `emcc` or `node`.

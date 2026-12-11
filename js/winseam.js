@@ -21,7 +21,7 @@
 // nothing outside the program reads, and the gate (tools/closure-names.mjs) holds every other name to its release build:
 // closure-own: CAP HARD KEY_DOWN KEY_UP TEXT POINTER_MOVE POINTER_DOWN POINTER_UP POINTER_CANCEL POINTER_ENTER
 // closure-own: POINTER_LEAVE SCROLL FOCUS POINTER_LOCK DROPPED SIZES windows canvases codeTable codes table hidOf
-// closure-own: buttonBits mods typed
+// closure-own: buttonBits mods typed idOf
 // closure-own: pointerKind close put pull write pointer pointerMove pointerDown pointerButton requestLock lockChanged
 // closure-own: setCursor follows measure sizes watchScale observed pads record last lockWanted insets sized fw fh
 // closure-own: observer saved sizedByPage primary fn at
@@ -266,13 +266,18 @@ mergeInto(LibraryManager.library, {
       var S = WinSeam, c = win.canvas, b = c.getBoundingClientRect();
       var x = e.clientX - b.left - win.insets.left, y = e.clientY - b.top - win.insets.top;
       var r = {
-        kind: kind, b: S.mods(e), x: x, y: y, dx: 0, dy: 0, pointer: e.pointerId,
+        kind: kind, b: S.mods(e), x: x, y: y, dx: 0, dy: 0, pointer: S.idOf(e),
         pointerKind: S.pointerKind(e.pointerType), primary: e.isPrimary ? 1 : 0, pressure: e.pressure,
         tiltX: e.tiltX, tiltY: e.tiltY, twist: e.twist, width: e.width, height: e.height, at: e.timeStamp,
       };
       win.last.set(e.pointerId, { x: x, y: y });
       return r;
     },
+
+    // A pointer's id. The W3C lets a browser number its mouse 0 or 1: Firefox's is 0, Chromium's 1 (measured, WIN-24).
+    // The window's mouse is 1 in every browser, as natively (SPEC § Pointer), and a pointer the browser numbers 1 that
+    // is not the mouse takes the 0 the mouse gave up, so no two pointers share an id.
+    idOf: function (e) { return e.pointerType === 'mouse' ? 1 : e.pointerId === 1 ? 0 : e.pointerId; },
 
     pointerButton: function (win, e, kind, button) {
       var S = WinSeam, r = S.pointer(win, e, kind);

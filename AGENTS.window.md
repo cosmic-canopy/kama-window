@@ -35,11 +35,11 @@ asked (WIN-16, built), the window keeps what is held and releases it on a focus 
 with Pointer Events on every backend (WIN-3, built), and a window's pixel size through its handle (WIN-20, built, for
 `@kama/gpu`'s GPU-3), and under `sizedByPage` `open` refuses a canvas the page sizes on neither axis (WIN-21, built).
 Gamepads are built (2026-11-12, item 9): on the web through the Gamepad API, natively through SDL3, vendored, on
-Windows so far. `tests/` runs natively, under node and in every headless browser present (item 10): under `kama run`
-in Edge and the pinned Firefox, and through the driver in the pinned Chrome for Testing, every case. Retiring the
-driver waits on kama (WIN-24). GLFW 3.5.1 is vendored (2026-12-11, `tools/vendor-glfw.sh`): Win32, X11 and Cocoa, each
-built as GLFW's own CMake builds it, with its defines in a unit per source, never in `cflags`, so no machine installs
-GLFW. `tools/test.sh` passes before every commit.
+Windows so far. `tests/` runs natively, under node and in every headless browser present, every case in each under
+`kama run`: Edge and Chrome as installed, and the pinned Firefox and Chrome for Testing, the browser's own input made
+by kama's runner (item 12; the driver retired, 2026-12-11). GLFW 3.5.1 is vendored (2026-12-11,
+`tools/vendor-glfw.sh`): Win32, X11 and Cocoa, each built as GLFW's own CMake builds it, with its defines in a unit
+per source, never in `cflags`, so no machine installs GLFW. `tools/test.sh` passes before every commit.
 
 ## Where this departs from kama's design (s8-input)
 
@@ -526,8 +526,8 @@ handles beyond Win32 (X11, Wayland, Cocoa), and GLFW's Wayland backend. kama rev
      `web_take`, the layout asserted against the JS);
    - `src/window.kama`: `Pointer`, `PointerKind`, `PointerButton`, `ScrollUnit`, the pointer events, `openIn`,
      `WindowOptions.sizedByPage`;
-   - `tests/src/pointers.kama`, `tests/src/web.kama`, `tests/src/keys_web.kama`, `tests/js/windowtests.js`,
-     `tests/web/shell.html`, and `tools/webtest.mjs`.
+   - `tests/src/pointers.kama`, `tests/src/web.kama`, `tests/src/keys_web.kama`, `tests/js/windowtests.js` and
+     `tests/web/shell.html` (`tools/webtest.mjs`, the driver, until item 12 retired it).
 
 9. **Built on 2026-11-12: gamepads (WIN-4)** (kama 0.9.911), on the web through the browser's Gamepad API and natively
    through SDL3, vendored. How it was decided is first, as the row's detail held it; how it was built is at this item's
@@ -718,7 +718,8 @@ handles beyond Win32 (X11, Wayland, Cocoa), and GLFW's Wayland backend. kama rev
        - under `tools/webtest.mjs`, the DevTools-protocol driver, which passes `--driver` and runs the whole program at a
          device scale of 1.5, performing its trusted input.
        **Stopgap:** Firefox's own input (a wheel in lines, the order of its pointer lock and focus events) is untested
-       until KR-378 lands, and the driver stays until then. It is the reason KR-378 is raised with kama.
+       until KR-378 lands, and the driver stays until then. It is the reason KR-378 is raised with kama. **Replaced on
+       2026-12-11** (item 12): every case runs under `kama run`, and the driver is gone.
     2. **The driver runs in the pinned Chrome for Testing alone,** until that browser runs under `kama run`. The
        pinned Chromium so keeps every case, trusted input and the scale's included, and a red run in it can be
        reproduced; `kama run` takes the browsers that run it. Chrome for Testing's silent hang is kyoten's KY-53.
@@ -800,6 +801,84 @@ handles beyond Win32 (X11, Wayland, Cocoa), and GLFW's Wayland backend. kama rev
       - the `closure-own` list missing a name, and naming one the file no longer uses;
       - each release leg built or run as debug, under node, under `kama run` and through the driver;
       - Closure turned off in the tests' manifest; and the program saying `debug` in a release build.
+12. **Built on 2026-12-11: the driver retired (WIN-24)** (kama 0.9.1126, on the Mac: macOS 26.7.3, arm64). kama had
+    shipped both things item 10's stopgap waited on: trusted input, as `std::app::runner`'s `input(steps:)` (KR-378,
+    0.9.967), which `kama run`'s runner makes over the DevTools protocol on Chromium and WebDriver BiDi on Firefox; and
+    a browser's own flags on a run's command line (0.9.956), which the pinned Chrome for Testing needs to load a page,
+    as `@kama/gpu` retired its driver on (its `fba6beb`). Each `webtest:` request became steps.
+    - **Measured first, under `kama run` in the pinned Chrome for Testing 157 and Firefox 160, headless** (the probes
+      in this checkout's `.scratch/win24-runner/`, untracked): three gaps in kama 0.9.1111's runner, each filed in
+      [KAMA_GAPS.md](KAMA_GAPS.md) with its repro, and each fixed by kama the same day (KR-508 to KR-510).
+      - **KWIN-3: Chromium refuses pointer lock to the page `kama run` names on its command line**
+        (`WrongDocumentError`); the page opened by `Target.createTarget`, the driver's way, takes it.
+      - **KWIN-4: headless Firefox on macOS blurs the page 1.5 to 1.9 s in,** after which a made click neither focuses
+        the canvas nor takes the lock; a `browsingContext.activate` before each request's input gives the focus back.
+      - **KWIN-2: Firefox's BiDi wheel takes whole pixels,** and refuses the fraction a position at a scale of 1.5
+        maps to. The tests rounded it until the runner did (KR-508).
+
+      With the runner patched as KWIN-3 and KWIN-4 asked (`fixed.py`, through a `$EMSDK_NODE` wrapper), and then on
+      kama's own fixes, every case passes in both browsers, and **Firefox's own input differs from Chromium's in four ways,** each measured:
+      - **Its mouse is pointer 0,** where Chromium's is 1: the W3C leaves it to the browser. Two cases held the mouse
+        as pointer 1, as SPEC § Pointer says.
+      - **A made move under pointer lock is measured from the pointer Firefox re-centred:** a move of 30 CSS pixels
+        gave `dx` -585.
+      - **A locked pointer is held at a whole device pixel:** a click at 20 CSS pixels into the canvas locks at
+        20.333 (38 device pixels from the viewport's edge at a scale of 1.5), where Chromium holds the 20 it was at.
+      - **A made Escape keeps the lock,** and reaches the page as `KeyDown` 41 and its up; Chromium's gives the lock
+        back with no key, as a user's Escape does in both.
+
+      **A made wheel is in pixels in both** (`deltaMode` 0, -120 for 120), so Firefox's wheel in lines, a real
+      Windows wheel's, is not reached by made input, nor is a user's Escape under lock in Firefox. A click on an
+      unfocused canvas gives the same order in both: `PointerEnter`, its move, `Focus true`, then its down and up. **The
+      lock's order differs, and no case depends on it:** Chromium's `PointerLock(true)` comes between the click's down
+      and up, Firefox's after the up.
+    - **Decided by the owner on 2026-12-11, each as recommended:**
+      1. **The port waits on kama** ("Wait on kama"): it is built on a branch of its own, `win-24`, and lands whole once
+         a kama release fixes KWIN-3 and KWIN-4, with that release's pin bump before it. `main` keeps the driver
+         meanwhile. The owner relays the three gaps to kama, and that KR-378 can close once this lands. **Met the
+         same day:** kama fixed all three on the Mac (KR-508 to KR-510, 0.9.1122 to 0.9.1125, with KR-511, a made
+         key on macOS, which changed none of Firefox's differences), and the branch landed on the pin's bump to
+         0.9.1126, the tests' rounding of the wheel's place gone with KWIN-2.
+      2. **The mouse is pointer 1 in every browser** ("Mouse is 1 everywhere"): `js/winseam.js`'s `idOf` makes
+         Firefox's mouse 1, and a pen or touch the browser numbers 1 takes the 0 the mouse gave up, so no two pointers
+         share an id. Chromium's own numbering is unchanged. The other three differences are Firefox's made input, not
+         a user's, so the program is told of them rather than the package changed.
+    - **Built, test-first:**
+      - **The mouse's id:** 2 in-process cases in each browser, red in Chrome for Testing first (a mouse numbered 0,
+        and a pen and a touch numbered 1), then green.
+      - **`tests/src/web.kama`:** the 14 requests are `input(steps:)` calls: a position is the element's, mapped to the
+        viewport's CSS pixels (`windowtests_client_at`), and a refusal or a missing runner fails a case naming the
+        step. `driven()`, the page's `?arg=--driver`, the acknowledgement and every skip for want of a driver are
+        gone. A new case: **a made wheel over the canvas is a `Scroll` in pixels, down negative, and the page, which
+        could scroll, does not** (`windowtests_scrolled`, `windowtests_scrollable`).
+      - **Firefox's three differences reach the program as arguments** (`--locked-move-from-centre`,
+        `--locked-at-whole-pixel`, `--escape-keeps-lock`, `tools/test.sh`'s `legDifferences`, as `@kama/gpu`'s legs
+        pass theirs), and each is checked as what Firefox does: a locked move that moves, a position within half a
+        CSS pixel, and an Escape that arrives as a key with the canvas still locked, the program then giving the lock back
+        itself (`windowtests_exit_lock`) so the next step's refusal holds.
+      - **`tools/browsers.mjs`** is `@kama/gpu`'s, with `kind` and `flags` (`--scale 1.5 --window 1280x1024`, and Chrome
+        for Testing's `--chromium-arg --disable-features=NetworkServiceSandbox`) and no `driver` list.
+      - **`tools/test.sh`:** one browser leg, every browser under `kama run`, debug and release; a browser's run that
+        skips any case fails (`ranEvery`), which holds both the scale and the steps. `tools/webtest.mjs` is deleted.
+      - **Found in the building: a failed wheel case hung the run.** With the wheel's default not taken, the page
+        scrolled, the next click landed above the viewport, and in Chrome for Testing the made Escape after it stopped
+        the page's frames, so the 3,600-frame bound never came, and `kama run` has no time limit of its own (`bounded`
+        has none where there is no `timeout`, as on this Mac). The page is now put back at its top after the wheel case
+        (`windowtests_scroll_top`), and that mutation fails its two wheel cases alone.
+      - **The counts,** debug and release, on the Mac on kama 0.9.1126, with no patch: natively
+        239, under node 221, in Chrome for Testing 355 and in Firefox 356, which checks its Escape twice; none skipped.
+        Edge and Chrome as installed were not on the machine. On kama 0.9.1111 the lock cases fail in both.
+      - **Mutations: 17 of 17 caught,** on kama 0.9.1111 through the patched runner, run as the leg runs them
+        (`.scratch/win24-runner/mutations/` in this checkout, untracked):
+        - the package: the mouse's id unmapped, mapped by number rather than by type, mapped for the mouse alone, and
+          not used for the record; the wheel's default not taken (an in-process case and the made wheel both fail);
+        - the tests: the wheel's place not rounded (Firefox's refusal failed a case naming step 9; the rounding went
+          with KWIN-2), `differs` never true, the whole-pixel tolerance, the program's own lock release and the
+          re-centred move each removed;
+        - the gate: Firefox's differences empty, and given to every browser; `ranEvery` never failing; Chrome for
+          Testing's sandbox flag and the scale each dropped from `tools/browsers.mjs`; the differences and the flags
+          each dropped from the leg's run. **The flags dropped are caught by `ranEvery` alone:** with it removed too,
+          the run passes, 348 cases with the 8 scale cases skipped, which is why it is there.
 
 
 - **This package's own documents,** above: the SPEC, the ROADMAP and its detail, and the CHANGELOG.

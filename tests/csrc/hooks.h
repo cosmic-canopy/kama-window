@@ -94,7 +94,11 @@ int32_t windowtests_style_is(const char *sel, const char *prop, const char *valu
 int32_t windowtests_attr_is(const char *sel, const char *name, const char *value);
 void windowtests_set_style(const char *sel, const char *prop, const char *value);
 void windowtests_backing(const char *sel, int32_t *width, int32_t *height);
-int32_t windowtests_acked(void);
+void windowtests_client_at(const char *sel, double x, double y, double *cx, double *cy);
+double windowtests_scrolled(void);
+double windowtests_scrollable(void);
+void windowtests_scroll_top(void);
+void windowtests_exit_lock(void);
 double windowtests_device_scale(void);
 int32_t windowtests_locked(const char *sel);
 int32_t windowtests_report_sizes(const char *sel, double width, double height, int32_t fw, int32_t fh, double scale);

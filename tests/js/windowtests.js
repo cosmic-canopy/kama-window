@@ -2,9 +2,9 @@
 // events at an element, the web's equivalent of the Win32 messages natively, and reads back what the window did to it.
 // A dispatch answers 1 when the event's default was left to the page and 0 when a listener prevented it.
 //
-// The gate builds it in a release build too, which runs Closure over it (kama 0.9.966, KR-289): a name the driver or the
-// package reads is quoted, as the driver's acknowledgement and the fake pads' Gamepad keys are, and these are the file's
-// own, which tools/closure-names.mjs lets Closure rename:
+// The gate builds it in a release build too, which runs Closure over it (kama 0.9.966, KR-289): a name the package reads
+// is quoted, as the fake pads' Gamepad keys are, and these are the file's own, which tools/closure-names.mjs lets
+// Closure rename:
 // closure-own: el at kinds sizes windows windowtestsPads windowtestsRecord count motors ms
 // closure-own: units winOf typed put TEXT
 mergeInto(LibraryManager.library, {
@@ -125,11 +125,25 @@ mergeInto(LibraryManager.library, {
     HEAP32[height >> 2] = c.height;
   },
 
-  // The last request tools/webtest.mjs has done (its `windowtestsAck`), read by its quoted name: the driver sets it from
-  // outside the program, and a release build's Closure renamed the unquoted one, so no step was ever acknowledged.
-  windowtests_acked: function () { return (globalThis['windowtestsAck'] | 0); },
+  // x, y in `sel`'s content box as the viewport's CSS pixels, where `std::app::runner`'s steps are made (WIN-24).
+  windowtests_client_at__deps: ['$WT'],
+  windowtests_client_at: function (sel, x, y, cx, cy) {
+    var p = WT.at(WT.el(sel), x, y);
+    HEAPF64[cx >> 3] = p.clientX;
+    HEAPF64[cy >> 3] = p.clientY;
+  },
 
-  // The page's device scale, which `kama run --scale` and the driver set (1.5 in both of this package's runs).
+  // How far the page is scrolled down, and how far it could be: a wheel over the canvas must move neither.
+  windowtests_scrolled: function () { return window.scrollY; },
+  windowtests_scrollable: function () { return document.documentElement.scrollHeight - window.innerHeight; },
+  // The page put back at its top, so a wheel that scrolled it fails its own case alone: the steps after it are placed on
+  // the canvas, and in Chrome for Testing a made Escape after a click above the viewport stops the page's frames.
+  windowtests_scroll_top: function () { window.scrollTo(0, 0); },
+
+  // The page giving pointer lock back, as Firefox's made Escape does not (WIN-24).
+  windowtests_exit_lock: function () { document.exitPointerLock(); },
+
+  // The page's device scale, which `kama run --scale` sets (1.5 in this package's runs).
   windowtests_device_scale: function () { return typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1; },
 
   // A size report handed to the window on `sel` as its ResizeObserver or its `matchMedia` query would make one: the

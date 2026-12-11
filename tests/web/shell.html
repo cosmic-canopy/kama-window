@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <title>@kama/window tests</title>
 <!--
-  The page the tests program runs in, in the browser leg (tools/webtest.mjs). Its elements are what the web window's
-  cases open on and focus between:
+  The page the tests program runs in, in the browser leg (`kama run --target WASM`). Its elements are what the web
+  window's cases open on and focus between:
   - #canvas, emscripten's own name for a program's canvas, which `Window.open` takes, with a border and padding;
   - #second, a second canvas with a tabindex of its own, which a window must keep;
   - #paged, a canvas the page lays out (200 × 100 CSS pixels), for a window that leaves its size to the page;
@@ -18,8 +18,9 @@
     - #bychild, 100% of a parent sized by its children: on both axes too, so it would grow, then stop;
     - #widthonly, 100% of a box 400 px wide, height auto, and #heightonly, 100% of a box 300 px tall, width auto: the
       page sizes one axis and the pixels' aspect the other, which holds.
-  The program's output goes to the console, which the driver reads; `kama run` reads it itself. The page's query is
-  the program's arguments (`?arg=--driver`), which `kama run -- <args>` replaces.
+  The program's output goes to the console, which `kama run` reads. The page's query is the program's arguments, which
+  `kama run -- <args>` writes (`?arg=--escape-keeps-lock`, what a browser does differently: tools/test.sh's
+  legDifferences).
 -->
 <style>
   html, body { margin: 0; padding: 0; }
@@ -51,7 +52,7 @@
 <div id="tallbox"><canvas id="heightonly"></canvas></div>
 <script>
   var Module = {
-    arguments: new URLSearchParams(location.search).getAll('arg'),   // the driver opens `?arg=--driver`
+    arguments: new URLSearchParams(location.search).getAll('arg'),   // `kama run -- <args>` writes `?arg=`
     print: function (text) { console.log(text); },
     printErr: function (text) { console.error(text); },
   };

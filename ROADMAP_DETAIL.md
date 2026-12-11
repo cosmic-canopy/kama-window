@@ -8,46 +8,6 @@ how it was decided is the git log. `tools/check-roadmap.sh` holds every section 
 **The browser is the reference.** Each row is designed against the browser's own API first, and native implements the
 same `Event`s and methods. Where a platform cannot, the SPEC says so for that platform.
 
-<a id="retire-driver"></a>
-## WIN-24: the driver retired
-
-`tools/webtest.mjs` is a stopgap (AGENTS.window.md item 10). It performs the trusted input the browser leg's driver
-cases need, and it is how the pinned Chrome for Testing runs the leg at all. The device scale moved to
-`kama run --scale 1.5` on 2026-11-12 (kama 0.9.938).
-
-**Nothing here waits on kama any more** (checked 2026-12-10, against kama 0.9.1118). The row waited on two things,
-and kama has shipped both:
-- **Trusted input:** kama's KR-378, built in 0.9.967. A program under `kama run --target WASM` asks
-  `std::app::runner`'s `input(steps:)`. The runner makes the steps over the DevTools protocol on Chromium and over
-  WebDriver BiDi on Firefox (kama's SPEC, *Application loop*, and its `docs/targets.md`, *`kama run` in a browser*).
-  kama's row stays open until this one ships. It owes "the consumer's proof": this package's 11 browser cases passing
-  under `kama run`, with the driver retired. The cases are a click on an unfocused canvas, real keys and Tab, a key
-  released elsewhere, a drag released outside, a touch drag, and pointer lock taken, moved, given back and refused again.
-- **The pinned Chrome for Testing under `kama run`:** since kama 0.9.956 a run hands a browser the flags it names.
-  `@kama/gpu` retired its own copy of the driver on that, in its `fba6beb` (2026-11-15). Its `tools/browsers.mjs` says
-  what each browser is (`kind`) and what it is started with (`flags`). Chrome for Testing alone takes
-  `--disable-features=NetworkServiceSandbox`, without which it loads no page. The flags go on the run's command line,
-  never in the tests' `kama.json`, whose `chromiumArgs` would reach Edge too.
-
-**The work:**
-- `tests/src/web.kama`: each `webtest:` request becomes an `input(steps:)` call. `driven()`, the page's
-  `?arg=--driver` and the driver's guard go, and no case skips for want of a driver.
-- `tools/browsers.mjs`: `@kama/gpu`'s `kind` and `flags` ported, and the `driver` list dropped.
-- `tools/test.sh`: the driver leg goes, with its own cases (`legsCase "driver, …"`). Every browser the run list finds
-  runs every case under `kama run --scale 1.5`.
-- `tools/webtest.mjs` is deleted.
-- Firefox's own input is measured under `kama run`: a wheel in lines, and the order of its pointer-lock and focus
-  events. A difference the cases cannot hold is recorded as a measured difference, as `@kama/gpu` records Firefox's.
-- The owner is told that kama's KR-378 can close.
-
-**Work in a git worktree,** not in this checkout, while kyoten is built on the same machine. kyoten's
-`engine/kama.json` names this package by path, so a kyoten build compiles whatever this checkout holds, half-done work
-included. Any machine with the pinned browsers (`tools/fetch-browsers.sh`) and emsdk can build the row, and CI holds the
-other platforms.
-
-**Done when:** every case is green in every browser, debug and release, with none skipped; `tools/webtest.mjs` is gone;
-and CI is green on Linux, Windows and macOS.
-
 <a id="pointer-samples"></a>
 ## WIN-19: every pointer sample
 
@@ -174,8 +134,8 @@ on Win32 alone. This row:
 ## WIN-15: the first publish
 
 kama's floor for a first publish is `tests/` green on every target the package claims, and `AGENTS.package.md` has the
-rest. Before it, WIN-24: every browser case green under `kama run`, in Chromium and Firefox, and the driver gone. GLFW
-is vendored since 2026-12-11 (SPEC § Using it).
+rest. Done before it: GLFW vendored (2026-12-11, SPEC § Using it), and every browser case green under `kama run`,
+in Chromium and Firefox, with the driver gone (AGENTS.window.md item 12).
 
 It is published before `@kama/gpu`, which then depends on its version, so a consumer names one dependency. gpu's own
 items before its publish are done: its Firefox leg joined its gate on 2026-11-13, and its driver retired on

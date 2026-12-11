@@ -1,21 +1,23 @@
-// tools/browsers.mjs: the browsers the browser leg runs in, one path a line (AGENTS.window.md item 10, WIN-18, with
-// @kama/gpu's web leg). node 22 or later; no npm packages.
+// tools/browsers.mjs: the browsers the browser leg runs in under `kama run --target WASM`, and what each is started with
+// (AGENTS.window.md item 10). Copied from @kama/gpu (its AGENTS.gpu.md item 11), since each package keeps its own, and
+// changed in one place: kamaRunFlags, which gives every browser this package's scale and window, and Chrome for Testing
+// no WebGPU flags. node 22 or later; no npm packages.
 //
-//   node tools/browsers.mjs run      # `kama run --target WASM` runs the leg in each: Edge and Chrome as installed, then
-//                                    # the newest Firefox pinned under $KAMA_BROWSERS (default ~/browsers)
-//   node tools/browsers.mjs driver   # tools/webtest.mjs runs the leg in each: the newest Chrome for Testing pinned
-//                                    # there, which never loads a page under `kama run` (kyoten's KY-53)
-//   node tools/browsers.mjs dir      # the folder the pinned browsers are read from, which tools/fetch-browsers.sh fills
+//   node tools/browsers.mjs run              # one path a line: Edge and Chrome as installed, then the newest Firefox and
+//                                            # the newest Chrome for Testing pinned under $KAMA_BROWSERS (~/browsers)
+//   node tools/browsers.mjs flags <browser>  # the `kama run` options that browser takes, one a line
+//   node tools/browsers.mjs kind <browser>   # firefox, chrome-for-testing, edge or chrome: which leg it runs
+//   node tools/browsers.mjs dir              # the folder the pinned browsers are read from, which
+//                                            # tools/fetch-browsers.sh fills
 //
-// $KAMA_BROWSER alone when it is set (in the driver's list only when it is not Firefox, which the driver cannot drive).
-// $KAMA_BROWSERS_INSTALLED=0 leaves Edge and Chrome as installed out: they run as a player's, on a real GPU, which a
-// hosted runner has none of (kyoten's web-and-native.md § Decided, 2026-12-08), so CI runs the pinned ones alone. Exit
-// 3 when a list is empty. $KAMA_BROWSER_LEGS says whether the browser legs run at all, CI's runners differing (kyoten's
-// web-and-native.md § Decided, 2026-12-08, question 14): 0 leaves every one out, each list naming none, exit 4,
-// whatever is pinned or named; 1 holds them to run, exit 5 when a list is empty; unset, a machine runs what it has; any
-// other value is refused, exit 2, so a typo never reads as unset. As kyoten's tools/browsers.mjs. The pinned browsers
-// are never auto-updated, so a red run can be reproduced; what each is, and how it was verified, is in that folder's
-// README.md.
+// $KAMA_BROWSER alone when it is set. $KAMA_BROWSERS_INSTALLED=0 leaves Edge and Chrome as installed out: they run as a
+// player's, on a real GPU, which a hosted runner has none of (kyoten's web-and-native.md § Decided, 2026-12-08), so CI
+// runs the pinned ones alone. Exit 3 when the list is empty. $KAMA_BROWSER_LEGS says whether the browser legs run at
+// all, CI's runners differing (kyoten's web-and-native.md § Decided, 2026-12-08, question 14): 0 leaves every one out,
+// `run` naming none, exit 4, whatever is pinned or named; 1 holds them to run, exit 5 when the list is empty; unset, a
+// machine runs what it has; any other value is refused, exit 2, so a typo never reads as unset. As kyoten's
+// tools/browsers.mjs. The pinned browsers are never auto-updated, so a red run can be reproduced; what each is, and how
+// it was verified, is in that folder's README.md.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -98,25 +100,53 @@ function installed() {
 
 export function isFirefox(browser) { return /firefox/i.test(path.basename(browser)); }
 
-export function runBrowsers() {
-    if (process.env.KAMA_BROWSER) return [process.env.KAMA_BROWSER];
-    return [...installed(), ...firefox()];
+// Chrome for Testing, by the folder its archive unpacks to: an installed Chrome lives elsewhere.
+export function isChromeForTesting(browser) {
+    return /chrome-(win64|mac-arm64|mac-x64|linux64)[\\/]/.test(browser) || /Google Chrome for Testing$/.test(browser);
 }
 
-export function driverBrowsers() {
-    const named = process.env.KAMA_BROWSER;
-    if (named) return isFirefox(named) ? [] : [named];
-    return chromeForTesting();
+// What a browser is, which decides the leg it runs: firefox, chrome-for-testing (the pinned one), edge or chrome (each as
+// installed).
+export function kind(browser) {
+    if (isFirefox(browser)) return 'firefox';
+    if (isChromeForTesting(browser)) return 'chrome-for-testing';
+    return /edge/i.test(browser) ? 'edge' : 'chrome';
+}
+
+export function runBrowsers() {
+    if (process.env.KAMA_BROWSER) return [process.env.KAMA_BROWSER];
+    return [...installed(), ...firefox(), ...chromeForTesting()];
+}
+
+// What `kama run` hands a browser (kama 0.9.938's --scale and --window, 0.9.956's --chromium-arg):
+//   --scale 1.5 --window 1280x1024, every browser: a device scale that is not 1, so pixel sizes are not CSS sizes (the
+//     scale cases need it, and the gate fails a run that skips one), in a window the size the retired driver's was, so
+//     the trusted steps' places are on the page (AGENTS.window.md item 10);
+//   --disable-features=NetworkServiceSandbox, the pinned Chrome for Testing alone: unzipped, it never loads a page
+//     without it, since its sandboxed network service crashes (kyoten's KY-53, ~/browsers/README.md). It goes on its own
+//     command line rather than in the tests' kama.json, whose `chromiumArgs` would reach Edge too.
+export function kamaRunFlags(browser) {
+    const flags = ['--scale', '1.5', '--window', '1280x1024'];
+    if (kind(browser) === 'chrome-for-testing') flags.push('--chromium-arg', '--disable-features=NetworkServiceSandbox');
+    return flags;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
     const which = process.argv[2];
+    if (which === 'flags' && process.argv[3]) {
+        for (const f of kamaRunFlags(process.argv[3])) console.log(f);
+        process.exit(0);
+    }
+    if (which === 'kind' && process.argv[3]) {
+        console.log(kind(process.argv[3]));
+        process.exit(0);
+    }
     if (which === 'dir') {
         console.log(pinnedDir());
         process.exit(0);
     }
-    if (which !== 'run' && which !== 'driver') {
-        console.error('usage: node tools/browsers.mjs run | driver | dir');
+    if (which !== 'run') {
+        console.error('usage: node tools/browsers.mjs run | flags <browser> | kind <browser> | dir');
         process.exit(2);
     }
     let legs;
@@ -127,12 +157,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
         process.exit(2);
     }
     if (legs === 'none') {
-        console.error(`browsers: none for ${which}, KAMA_BROWSER_LEGS=0 leaving the browser legs out`);
+        console.error('browsers: none for run, KAMA_BROWSER_LEGS=0 leaving the browser legs out');
         process.exit(4);
     }
-    const list = which === 'run' ? runBrowsers() : driverBrowsers();
+    const list = runBrowsers();
     if (!list.length) {
-        console.error(`browsers: none for ${which} (pin one under ~/browsers, or set KAMA_BROWSER)` +
+        console.error('browsers: none for run (pin one under ~/browsers, or set KAMA_BROWSER)' +
             (legs === 'required' ? ', where KAMA_BROWSER_LEGS=1 holds the browser legs to run' : ''));
         process.exit(legs === 'required' ? 5 : 3);
     }
