@@ -26,7 +26,7 @@ What `@kama/gpu`'s and `@kama/graphics`' first publishes wait on.
 
 | id | item | why |
 |---|---|---|
-| WIN-15 | **The first publish**, before `@kama/gpu`'s: `tests/` green on every target the package claims, the web in Chromium and Firefox, the stopgaps gone | [detail](ROADMAP_DETAIL.md#publish) |
+| WIN-15 | *Claimed: Mac, 2026-12-12.* **The first publish**, before `@kama/gpu`'s: `tests/` green on every target the package claims, the web in Chromium and Firefox, the stopgaps gone | [detail](ROADMAP_DETAIL.md#publish) |
 
 ## LATER: the rest of the browser's platform APIs, and every platform
 
