@@ -5,6 +5,11 @@ package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.0] — 2026-12-12
+
+The first version, which needs kama 0.9.1126 or later. What it is is [SPEC.md](SPEC.md); each entry below is a piece as
+it landed, newest first, with its date, the kama it was built on, and the names of its day.
+
 - **GLFW vendored** (WIN-14, 2026-12-11, kama 0.9.1111): the package compiles GLFW 3.5.1 itself on every native
   target, so a program installs no GLFW, where Windows linked MSYS2's static library and Linux and macOS a system's.
   Each OS builds the backend GLFW's own CMake build gives it, with the same sources and defines, read from GLFW's

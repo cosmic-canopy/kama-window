@@ -20,14 +20,6 @@ released.
 **The goal is the browser's platform APIs, native at parity** ([AGENTS.window.md](AGENTS.window.md#what-this-is)): what
 a page can do with a canvas, a program can do with a window on every platform.
 
-## NOW: the first publish
-
-What `@kama/gpu`'s and `@kama/graphics`' first publishes wait on.
-
-| id | item | why |
-|---|---|---|
-| WIN-15 | *Claimed: Mac, 2026-12-12.* **The first publish**, before `@kama/gpu`'s: `tests/` green on every target the package claims, the web in Chromium and Firefox, the stopgaps gone | [detail](ROADMAP_DETAIL.md#publish) |
-
 ## LATER: the rest of the browser's platform APIs, and every platform
 
 | id | item | why |
