@@ -69,8 +69,8 @@ type extern value winseam_event {
     public uint64 at;
 }
 
-extern fn UnsafePtr winseam_open(UnsafeConstPtr<cchar> title, int32 width, int32 height, int32 focused,
-                                 UnsafeConstPtr<cchar> canvas, int32 sized_by_page, UnsafePtr<uint8> why,
+extern fn UnsafePtr winseam_open(UnsafePtr<const cchar> title, int32 width, int32 height, int32 focused,
+                                 UnsafePtr<const cchar> canvas, int32 sized_by_page, UnsafePtr<uint8> why,
                                  int32 capacity, UnsafePtr<int32> why_length);
 extern fn UnsafePtr winseam_headless(int32 width, int32 height);
 extern fn void winseam_close(UnsafePtr window);
@@ -79,7 +79,7 @@ extern fn void winseam_release(UnsafePtr window);
 extern fn int32 winseam_closed(UnsafePtr window);
 extern fn void winseam_pump(UnsafePtr window);
 extern fn int32 winseam_next(UnsafePtr window, UnsafePtr into);
-extern fn void winseam_post(UnsafePtr window, UnsafeConstPtr event);
+extern fn void winseam_post(UnsafePtr window, UnsafePtr<const void> event);
 extern fn void winseam_release_held(UnsafePtr window);
 extern fn void winseam_size(UnsafePtr window, UnsafePtr<int32> width, UnsafePtr<int32> height);
 extern fn void winseam_framebuffer_size(UnsafePtr window, UnsafePtr<int32> width, UnsafePtr<int32> height);
@@ -89,7 +89,7 @@ extern fn int32 winseam_native_kind(UnsafePtr window);
 extern fn UnsafePtr winseam_native_display(UnsafePtr window);
 extern fn UnsafePtr winseam_native_window(UnsafePtr window);
 extern fn int32 winseam_glfw_key_to_hid(int32 glfw_key);
-extern fn void winseam_pad_sample(UnsafePtr window, int32 slot, UnsafeConstPtr<winseam_pad> sample, uint64 at);
+extern fn void winseam_pad_sample(UnsafePtr window, int32 slot, UnsafePtr<const winseam_pad> sample, uint64 at);
 extern fn void winseam_pad_read(UnsafePtr window, int32 slot, UnsafePtr into);
 extern fn uint64 winseam_pad_at(UnsafePtr window, int32 slot);
 extern fn void winseam_set_pads_when_unfocused(UnsafePtr window, int32 on);
@@ -99,7 +99,7 @@ extern fn int32 winseam_pad_rumble(UnsafePtr window, int32 slot, float32 strong,
 extern fn int32 winseam_pad_rumble_triggers(UnsafePtr window, int32 slot, float32 left, float32 right, int32 milliseconds);
 extern fn int32 winseam_pad_raw(UnsafePtr window, int32 slot, UnsafePtr<int32> counts, UnsafePtr<uint8> buttons,
                                 UnsafePtr<float32> axes, UnsafePtr<uint8> hats);
-extern fn int32 winseam_add_pad_mappings(UnsafeConstPtr<cchar> text, int32 length);
+extern fn int32 winseam_add_pad_mappings(UnsafePtr<const cchar> text, int32 length);
 
 unsafe fn void padSample(UnsafePtr window, int32 slot, const ref winseam_pad sample, uint64 at) {
     winseam_pad_sample(window: window, slot: slot, sample: addr(of: sample), at: at);
@@ -108,8 +108,8 @@ unsafe fn void padRead(UnsafePtr window, int32 slot, UnsafePtr into) { winseam_p
 unsafe fn uint64 padAtOf(UnsafePtr window, int32 slot) { return winseam_pad_at(window: window, slot: slot); }
 unsafe fn void setPadsWhenUnfocused(UnsafePtr window, int32 on) { winseam_set_pads_when_unfocused(window: window, on: on); }
 
-unsafe fn UnsafePtr openWindow(UnsafeConstPtr<cchar> title, int32 width, int32 height, int32 focused,
-                               UnsafeConstPtr<cchar> canvas, int32 sizedByPage, UnsafePtr<uint8> why, int32 capacity,
+unsafe fn UnsafePtr openWindow(UnsafePtr<const cchar> title, int32 width, int32 height, int32 focused,
+                               UnsafePtr<const cchar> canvas, int32 sizedByPage, UnsafePtr<uint8> why, int32 capacity,
                                UnsafePtr<int32> whyLength) {
     return winseam_open(title: title, width: width, height: height, focused: focused, canvas: canvas,
                         sized_by_page: sizedByPage, why: why, capacity: capacity, why_length: whyLength);
@@ -121,7 +121,7 @@ unsafe fn void releaseWindow(UnsafePtr window) { winseam_release(window: window)
 unsafe fn int32 windowClosed(UnsafePtr window) { return winseam_closed(window: window); }
 unsafe fn void pumpWindow(UnsafePtr window) { winseam_pump(window: window); }
 unsafe fn int32 nextEvent(UnsafePtr window, UnsafePtr into) { return winseam_next(window: window, into: into); }
-unsafe fn void postEvent(UnsafePtr window, UnsafeConstPtr event) { winseam_post(window: window, event: event); }
+unsafe fn void postEvent(UnsafePtr window, UnsafePtr<const void> event) { winseam_post(window: window, event: event); }
 unsafe fn void releaseHeldInput(UnsafePtr window) { winseam_release_held(window: window); }
 unsafe fn void windowSize(UnsafePtr window, UnsafePtr<int32> width, UnsafePtr<int32> height) {
     winseam_size(window: window, width: width, height: height);
@@ -150,6 +150,6 @@ unsafe fn int32 padRaw(UnsafePtr window, int32 slot, UnsafePtr<int32> counts, Un
                        UnsafePtr<float32> axes, UnsafePtr<uint8> hats) {
     return winseam_pad_raw(window: window, slot: slot, counts: counts, buttons: buttons, axes: axes, hats: hats);
 }
-unsafe fn int32 addPadMappings(UnsafeConstPtr<cchar> text, int32 length) {
+unsafe fn int32 addPadMappings(UnsafePtr<const cchar> text, int32 length) {
     return winseam_add_pad_mappings(text: text, length: length);
 }

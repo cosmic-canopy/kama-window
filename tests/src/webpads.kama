@@ -16,8 +16,8 @@ extern "winseam.h";
 extern fn void winseam_pads_from_system(int32 on);
 
 extern "hooks.h";
-extern fn void windowtests_web_pad(int32 slot, int32 connected, int32 standard, UnsafeConstPtr<cchar> id,
-                                   UnsafeConstPtr<float32> buttons, int32 nbuttons, UnsafeConstPtr<float32> axes,
+extern fn void windowtests_web_pad(int32 slot, int32 connected, int32 standard, UnsafePtr<const cchar> id,
+                                   UnsafePtr<const float32> buttons, int32 nbuttons, UnsafePtr<const float32> axes,
                                    int32 naxes, int32 effects);
 extern fn int32 windowtests_web_rumbled(int32 slot, UnsafePtr<float32> motors, UnsafePtr<int32> milliseconds);
 

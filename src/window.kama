@@ -632,7 +632,7 @@ type resource Window {
         if (this.seam == null) { return; }
         winseam_event e = recordOf(event: event);
         e.at = at.rawNanos;
-        postEvent(window: this.seam, event: cast<UnsafeConstPtr>(addr(of: e)));
+        postEvent(window: this.seam, event: cast<UnsafePtr<const void>>(addr(of: e)));
     }
 
     // The end of every held pointer (a mouse's buttons up, a touch or pen contact cancelled), then an up for every held

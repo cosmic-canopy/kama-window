@@ -7,7 +7,7 @@ import { Tally, window::Key };
 export { keyTable, buttonTable };
 
 extern "winseam.h";
-extern fn int32 winseam_web_code_to_hid(UnsafeConstPtr<cchar> code);
+extern fn int32 winseam_web_code_to_hid(UnsafePtr<const cchar> code);
 extern fn int32 winseam_web_code_count();
 
 unsafe fn void pair(ref Tally t, const ref string code, Key want) {

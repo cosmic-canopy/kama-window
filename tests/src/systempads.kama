@@ -16,14 +16,14 @@ export { systemPadCases, noSystemPads };
 
 extern "winseam.h";
 extern fn void winseam_pads_from_system(int32 on);
-extern fn void winseam_system_pad(int32 slot, int32 connected, UnsafeConstPtr<float32> buttons,
-                                  UnsafeConstPtr<float32> axes, UnsafeConstPtr<cchar> name, int32 vendor, int32 product,
-                                  UnsafeConstPtr<cchar> serial, UnsafeConstPtr<cchar> id, int32 caps);
+extern fn void winseam_system_pad(int32 slot, int32 connected, UnsafePtr<const float32> buttons,
+                                  UnsafePtr<const float32> axes, UnsafePtr<const cchar> name, int32 vendor, int32 product,
+                                  UnsafePtr<const cchar> serial, UnsafePtr<const cchar> id, int32 caps);
 extern fn int32 winseam_system_pad_rumbled(int32 slot, UnsafePtr<float32> motors, UnsafePtr<int32> milliseconds);
 
 extern "hooks.h";
 extern fn int32 windowtests_win32();
-extern fn uint32 windowtests_virtual_pad(UnsafeConstPtr<cchar> name, int32 trigger_motors);
+extern fn uint32 windowtests_virtual_pad(UnsafePtr<const cchar> name, int32 trigger_motors);
 extern fn int32 windowtests_virtual_button(uint32 id, int32 button, int32 down);
 extern fn int32 windowtests_virtual_axis(uint32 id, int32 axis, int32 value);
 extern fn void windowtests_virtual_detach(uint32 id);
@@ -32,10 +32,10 @@ extern fn int32 windowtests_sdl_running();
 extern fn int32 windowtests_virtual_rumbled(uint32 id, UnsafePtr<int32> low, UnsafePtr<int32> high, UnsafePtr<int32> left,
                                             UnsafePtr<int32> right);
 extern fn int32 windowtests_send_focus(UnsafePtr hwnd, int32 focused);
-extern fn uint32 windowtests_virtual_joystick(UnsafeConstPtr<cchar> name, int32 buttons, int32 axes, int32 hats);
+extern fn uint32 windowtests_virtual_joystick(UnsafePtr<const cchar> name, int32 buttons, int32 axes, int32 hats);
 extern fn int32 windowtests_virtual_hat(uint32 id, int32 hat, int32 value);
 extern fn int32 windowtests_virtual_guid(uint32 id, UnsafePtr<uint8> into, int32 capacity);
-extern fn int32 windowtests_mapping_known(UnsafeConstPtr<cchar> guid);
+extern fn int32 windowtests_mapping_known(UnsafePtr<const cchar> guid);
 
 fn void check(ref Tally t, const ref string name, bool ok, const ref string why) {
     if (ok) { t.verdict(name: name, why: ""); } else { t.verdict(name: name, why: why); }

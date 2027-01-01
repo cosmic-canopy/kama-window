@@ -23,31 +23,31 @@ import {
 export { webWindow, webFinish };
 
 extern "hooks.h";
-extern fn int32 windowtests_cstr_is(UnsafeConstPtr p, UnsafeConstPtr<cchar> s);
+extern fn int32 windowtests_cstr_is(UnsafePtr<const void> p, UnsafePtr<const cchar> s);
 extern fn int32 windowtests_in_browser();
-extern fn int32 windowtests_key(UnsafeConstPtr<cchar> sel, UnsafeConstPtr<cchar> type, UnsafeConstPtr<cchar> code,
-                                UnsafeConstPtr<cchar> key, int32 mods, int32 repeat);
-extern fn int32 windowtests_pointer(UnsafeConstPtr<cchar> sel, UnsafeConstPtr<cchar> type, int32 id, int32 kind,
+extern fn int32 windowtests_key(UnsafePtr<const cchar> sel, UnsafePtr<const cchar> type, UnsafePtr<const cchar> code,
+                                UnsafePtr<const cchar> key, int32 mods, int32 repeat);
+extern fn int32 windowtests_pointer(UnsafePtr<const cchar> sel, UnsafePtr<const cchar> type, int32 id, int32 kind,
                                     float64 x, float64 y, int32 button, int32 buttons, float32 pressure,
                                     float32 tilt_x, float32 tilt_y, float32 twist, float32 width, float32 height,
                                     int32 primary);
-extern fn int32 windowtests_wheel(UnsafeConstPtr<cchar> sel, float64 dx, float64 dy, int32 mode);
-extern fn int32 windowtests_context_menu(UnsafeConstPtr<cchar> sel);
-extern fn void windowtests_focus(UnsafeConstPtr<cchar> sel);
-extern fn int32 windowtests_active(UnsafeConstPtr<cchar> sel);
-extern fn int32 windowtests_style_is(UnsafeConstPtr<cchar> sel, UnsafeConstPtr<cchar> prop, UnsafeConstPtr<cchar> value);
-extern fn int32 windowtests_attr_is(UnsafeConstPtr<cchar> sel, UnsafeConstPtr<cchar> name, UnsafeConstPtr<cchar> value);
-extern fn void windowtests_set_style(UnsafeConstPtr<cchar> sel, UnsafeConstPtr<cchar> prop, UnsafeConstPtr<cchar> value);
-extern fn void windowtests_backing(UnsafeConstPtr<cchar> sel, UnsafePtr<int32> width, UnsafePtr<int32> height);
-extern fn void windowtests_client_at(UnsafeConstPtr<cchar> sel, float64 x, float64 y, UnsafePtr<float64> cx,
+extern fn int32 windowtests_wheel(UnsafePtr<const cchar> sel, float64 dx, float64 dy, int32 mode);
+extern fn int32 windowtests_context_menu(UnsafePtr<const cchar> sel);
+extern fn void windowtests_focus(UnsafePtr<const cchar> sel);
+extern fn int32 windowtests_active(UnsafePtr<const cchar> sel);
+extern fn int32 windowtests_style_is(UnsafePtr<const cchar> sel, UnsafePtr<const cchar> prop, UnsafePtr<const cchar> value);
+extern fn int32 windowtests_attr_is(UnsafePtr<const cchar> sel, UnsafePtr<const cchar> name, UnsafePtr<const cchar> value);
+extern fn void windowtests_set_style(UnsafePtr<const cchar> sel, UnsafePtr<const cchar> prop, UnsafePtr<const cchar> value);
+extern fn void windowtests_backing(UnsafePtr<const cchar> sel, UnsafePtr<int32> width, UnsafePtr<int32> height);
+extern fn void windowtests_client_at(UnsafePtr<const cchar> sel, float64 x, float64 y, UnsafePtr<float64> cx,
                                       UnsafePtr<float64> cy);
 extern fn float64 windowtests_scrolled();
 extern fn float64 windowtests_scrollable();
 extern fn void windowtests_scroll_top();
 extern fn void windowtests_exit_lock();
 extern fn float64 windowtests_device_scale();
-extern fn int32 windowtests_locked(UnsafeConstPtr<cchar> sel);
-extern fn int32 windowtests_report_sizes(UnsafeConstPtr<cchar> sel, float64 width, float64 height, int32 fw, int32 fh,
+extern fn int32 windowtests_locked(UnsafePtr<const cchar> sel);
+extern fn int32 windowtests_report_sizes(UnsafePtr<const cchar> sel, float64 width, float64 height, int32 fw, int32 fh,
                                          float64 scale);
 
 // The frames the window on #widthonly must hold still through, at the least: a run reaches its hold after the trusted
@@ -244,7 +244,7 @@ unsafe fn void openedCases(ref Tally t, ref Window w) {
     bool canvas = match (n.kind()) { case Canvas: true; case _: false; };
     string sel = "#canvas";
     check(t: t, name: "its native handle is the canvas, by its selector",
-          ok: canvas && windowtests_cstr_is(p: cast<UnsafeConstPtr>(n.window()), s: sel.cstr()) == 1, why: "it is not");
+          ok: canvas && windowtests_cstr_is(p: cast<UnsafePtr<const void>>(n.window()), s: sel.cstr()) == 1, why: "it is not");
 
     // What follows a size report (decision 6): only what changed is posted. The browser's own report of a ratio's change
     // is read, not run (windowtests_report_sizes says why).
@@ -544,7 +544,7 @@ unsafe fn void canvases(ref Tally t) {
     NativeWindow n = b.nativeHandle();
     string sel = "#second";
     check(t: t, name: "its native handle is its own selector",
-          ok: windowtests_cstr_is(p: cast<UnsafeConstPtr>(n.window()), s: sel.cstr()) == 1, why: "it is not");
+          ok: windowtests_cstr_is(p: cast<UnsafePtr<const void>>(n.window()), s: sel.cstr()) == 1, why: "it is not");
 
     bool down = mouseAt(sel: "#second", type: "pointerdown", x: 4.0, y: 5.0, button: 0, buttons: 1);
     bool up = mouseAt(sel: "#second", type: "pointerup", x: 4.0, y: 5.0, button: 0, buttons: 0);

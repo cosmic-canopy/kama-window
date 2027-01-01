@@ -17,9 +17,9 @@ export { timeCases, timeSystem, webTimeCases };
 
 extern "winseam.h";
 extern fn void winseam_pads_from_system(int32 on);
-extern fn void winseam_system_pad(int32 slot, int32 connected, UnsafeConstPtr<float32> buttons,
-                                  UnsafeConstPtr<float32> axes, UnsafeConstPtr<cchar> name, int32 vendor, int32 product,
-                                  UnsafeConstPtr<cchar> serial, UnsafeConstPtr<cchar> id, int32 caps);
+extern fn void winseam_system_pad(int32 slot, int32 connected, UnsafePtr<const float32> buttons,
+                                  UnsafePtr<const float32> axes, UnsafePtr<const cchar> name, int32 vendor, int32 product,
+                                  UnsafePtr<const cchar> serial, UnsafePtr<const cchar> id, int32 caps);
 
 extern "hooks.h";
 extern fn int32 windowtests_win32();
@@ -31,19 +31,19 @@ extern fn int32 windowtests_send_wheel(UnsafePtr hwnd, int32 delta);
 extern fn int32 windowtests_send_close(UnsafePtr hwnd);
 extern fn int32 windowtests_resize(UnsafePtr hwnd, int32 width, int32 height);
 extern fn void windowtests_shown_next(int32 shown);
-extern fn int32 windowtests_key(UnsafeConstPtr<cchar> sel, UnsafeConstPtr<cchar> type, UnsafeConstPtr<cchar> code,
-                                UnsafeConstPtr<cchar> key, int32 mods, int32 repeat);
-extern fn void windowtests_web_pad(int32 slot, int32 connected, int32 standard, UnsafeConstPtr<cchar> id,
-                                   UnsafeConstPtr<float32> buttons, int32 nbuttons, UnsafeConstPtr<float32> axes,
+extern fn int32 windowtests_key(UnsafePtr<const cchar> sel, UnsafePtr<const cchar> type, UnsafePtr<const cchar> code,
+                                UnsafePtr<const cchar> key, int32 mods, int32 repeat);
+extern fn void windowtests_web_pad(int32 slot, int32 connected, int32 standard, UnsafePtr<const cchar> id,
+                                   UnsafePtr<const float32> buttons, int32 nbuttons, UnsafePtr<const float32> axes,
                                    int32 naxes, int32 effects);
 extern fn void windowtests_web_pad_at(int32 slot, float64 ms);
-extern fn int32 windowtests_pointer(UnsafeConstPtr<cchar> sel, UnsafeConstPtr<cchar> type, int32 id, int32 kind,
+extern fn int32 windowtests_pointer(UnsafePtr<const cchar> sel, UnsafePtr<const cchar> type, int32 id, int32 kind,
                                     float64 x, float64 y, int32 button, int32 buttons, float32 pressure,
                                     float32 tilt_x, float32 tilt_y, float32 twist, float32 width, float32 height,
                                     int32 primary);
-extern fn int32 windowtests_wheel(UnsafeConstPtr<cchar> sel, float64 dx, float64 dy, int32 mode);
-extern fn void windowtests_focus(UnsafeConstPtr<cchar> sel);
-extern fn int32 windowtests_report_sizes(UnsafeConstPtr<cchar> sel, float64 width, float64 height, int32 fw, int32 fh,
+extern fn int32 windowtests_wheel(UnsafePtr<const cchar> sel, float64 dx, float64 dy, int32 mode);
+extern fn void windowtests_focus(UnsafePtr<const cchar> sel);
+extern fn int32 windowtests_report_sizes(UnsafePtr<const cchar> sel, float64 width, float64 height, int32 fw, int32 fh,
                                          float64 scale);
 
 // A time `n` milliseconds past an arbitrary start, for posting: a posted time is kept exactly as given.
