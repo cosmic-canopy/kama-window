@@ -6,8 +6,8 @@ tested. What comes next is [ROADMAP.md](ROADMAP.md), why the package departs fro
 
 **Where it stands** (0.1.1, kama 0.9.1523): a system window natively on Windows (GLFW 3.5.1, vendored and built
 by kama since 2026-12-11), on the web the page's canvas, and a headless window on every target, each with a counted native record, so a
-GPU surface holds its window. On macOS and Linux (X11) a system window opens and gives its events, with no native
-handles yet (WIN-12). The mouse, touch and a pen are one stream of pointer events, as the W3C's Pointer Events
+GPU surface holds its window; on Linux the same, on X11. On macOS a system window opens and gives its events, with no
+native handles yet (WIN-12). The mouse, touch and a pen are one stream of pointer events, as the W3C's Pointer Events
 are. The window keeps what is held, and releases it on a focus change. Gamepads (2026-11-12): the browser's Gamepad API
 on the web, SDL3 natively on Windows, as events and state, with rumble, the mapping database and a raw view.
 
@@ -111,8 +111,9 @@ license; without it, pads are read through XInput.
   build plus its settings (`connectWith`). `WindowOptions.make()` gives the defaults, and its fields are public:
   - `focused`, true by default: the window takes the keyboard focus as it opens, as a game should at launch. False
     leaves the focus where it is, as a tool's or a test's window should; natively both of GLFW's focus hints are set
-    from it on every open, so one open's choice never leaks into the next. On the web the canvas is focused, or left
-    until the user clicks it. Either way opening posts no `Focus`.
+    from it on every open, so one open's choice never leaks into the next. On X11 the focus is the window manager's to
+    give, so an unfocused window also asks it for none before it is shown (`_NET_WM_USER_TIME` at 0). On the web the
+    canvas is focused, or left until the user clicks it. Either way opening posts no `Focus`.
   - `sizedByPage`, false by default: on the web the page lays the canvas out, and `width` and `height` go unused.
     Natively, nothing.
     - **The page must size the canvas on at least one axis, and `open` refuses one it sizes on neither** (WIN-21). A
@@ -164,7 +165,7 @@ license; without it, pads are read through XInput.
     switch), `PointerLock(false)` arrives and the mode falls back to `Normal`, so the program asks again.
 - **`nativeHandle() -> NativeWindow`:** what a GPU surface is made from, holding the window's record. A headless
   window answers `NativeKind::None`, and a web window `NativeKind::Canvas`, its `window()` the canvas's selector as a
-  C string. Natively only Win32's handles are answered so far.
+  C string. Natively Win32's and X11's handles are answered, and macOS's not yet (WIN-12): `None`.
 - **Dropping a window closes it:** hidden at once, natively, with no more events; on the web its listeners go and the
   canvas is given back as it was found. A `NativeWindow` taken from it, or a
   GPU surface holding one, keeps its system window valid until the last of them is dropped, and reads it as closed.
@@ -282,7 +283,8 @@ system window reads the system's pads once and hands each slot to every open sys
 
 A window's system handles, holding its native record. It is a resource, and `Copyable`: a copy is another hold.
 - **`kind() -> NativeKind`:** `None`, `Win32`, `X11`, `Wayland`, `Cocoa` or `Canvas`, saying whose handles
-  `display()` and `window()` are (the module or display, and the window: an HINSTANCE and an HWND on Win32).
+  `display()` and `window()` are (the module or display, and the window: an HINSTANCE and an HWND on Win32; Xlib's
+  `Display*` and its `Window` on X11, which is a number and not an address, so it is the pointer's value).
 - **`isOpen()`:** false once the window's `Window` is dropped. The handles stay valid while the `NativeWindow` lives,
   but nothing should present to the window again.
 - **`framebufferSize() -> Size`:** the window's size in pixels, as `Window.framebufferSize()` gives it, as of the last

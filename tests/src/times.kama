@@ -22,11 +22,12 @@ extern fn void winseam_system_pad(int32 slot, int32 connected, UnsafePtr<const f
                                   UnsafePtr<const cchar> serial, UnsafePtr<const cchar> id, int32 caps);
 
 extern "hooks.h";
-extern fn int32 windowtests_win32();
+extern fn int32 windowtests_system();
 extern fn int32 windowtests_send_key(UnsafePtr hwnd, int32 vk, int32 up);
 extern fn int32 windowtests_send_focus(UnsafePtr hwnd, int32 focused);
 extern fn int32 windowtests_send_char(UnsafePtr hwnd, int32 codepoint);
 extern fn int32 windowtests_send_mouse_move(UnsafePtr hwnd, int32 x, int32 y);
+extern fn int32 windowtests_send_mouse_leave(UnsafePtr hwnd);
 extern fn int32 windowtests_send_wheel(UnsafePtr hwnd, int32 delta);
 extern fn int32 windowtests_send_close(UnsafePtr hwnd);
 extern fn int32 windowtests_resize(UnsafePtr hwnd, int32 width, int32 height);
@@ -374,7 +375,8 @@ unsafe fn void timeSystem(ref Tally t) { }
 unsafe fn void timeSystem(ref Tally t) {
     string skip = envOr(name: "KAMA_WINDOW_NO_DISPLAY", dflt: "");
     if (!skip.isEmpty()) { println(s: "skip the times on a system window (KAMA_WINDOW_NO_DISPLAY is set)"); return; }
-    if (windowtests_win32() != 1) { println(s: "skip the times on a system window: only Win32 answers them"); return; }
+    int32 system = windowtests_system();
+    if (system == 0) { println(s: "skip the times on a system window: no system here answers them yet (WIN-12)"); return; }
     windowtests_shown_next(shown: 0);
     Result<Window, WindowError> opened = Window.openWith(title: "@kama/window times", width: 120, height: 80,
                                                          options: quietly());
@@ -403,6 +405,11 @@ unsafe fn void timeSystem(ref Tally t) {
     w.pump();
     expectWithin(t: t, w: w, name: "a system window's key down is at the moment its callback ran",
                  want: "KeyDown 26 0 false", from: before, to: sent, seen: seen);
+    // X11's key press types its text with it.
+    if (system == 2) {
+        expectWithin(t: t, w: w, name: "and the text it types, in the same moment", want: "Text 119", from: before, to: sent,
+                     seen: seen);
+    }
     expectWithin(t: t, w: w, name: "its key up, at its own", want: "KeyUp 26 0", from: sent, to: sentUp, seen: seen);
 
     windowtests_send_key(hwnd: hwnd, vk: keyW, up: 0);
@@ -412,6 +419,9 @@ unsafe fn void timeSystem(ref Tally t) {
     w.pump();
     expectWithin(t: t, w: w, name: "a held key's down", want: "KeyDown 26 0 false", from: sentUp, to: held, seen: seen);
     Instant down = seen;
+    if (system == 2) {
+        expectWithin(t: t, w: w, name: "and its text", want: "Text 119", from: sentUp, to: held, seen: seen);
+    }
     expectWithin(t: t, w: w, name: "a system focus loss releases the key at the Focus's moment", want: "KeyUp 26 0",
                  from: held, to: lost, seen: seen);
     Instant released = seen;
@@ -464,8 +474,8 @@ unsafe fn void timeSystem(ref Tally t) {
     w.pump();
     expectAllWithin(t: t, w: w, name: "a typed character's Text is at the moment its callback ran", want: "Text 113",
                     from: charFrom, to: charTo);
-    // The move starts GLFW's tracking of the mouse, and Windows posts the leave at once, since the cursor is not over a
-    // hidden window: that one is taken in the pump, at the pump's moment.
+    // On Windows the move starts GLFW's tracking of the mouse, and Windows posts the leave at once, since the cursor is
+    // not over a hidden window: that one is taken in the pump, at the pump's moment. X11 sends one as any other event.
     Instant moveFrom = monotonicNow();
     windowtests_send_mouse_move(hwnd: hwnd, x: 10, y: 20);
     Instant moveTo = monotonicNow();
@@ -475,8 +485,17 @@ unsafe fn void timeSystem(ref Tally t) {
                  from: moveFrom, to: moveTo, seen: seen);
     expectWithin(t: t, w: w, name: "and its move", want: "PointerMove mouse1 10 20 0 0 [0]", from: moveFrom, to: moveTo,
                  seen: seen);
-    expectAllWithin(t: t, w: w, name: "the leave Windows posts after it is at the pump's moment", want: "PointerLeave mouse1 [0]",
-                    from: moveTo, to: movePumped);
+    if (system == 2) {
+        Instant leaveFrom = monotonicNow();
+        windowtests_send_mouse_leave(hwnd: hwnd);
+        Instant leaveTo = monotonicNow();
+        w.pump();
+        expectAllWithin(t: t, w: w, name: "a mouse's leave is at the moment its callback ran", want: "PointerLeave mouse1 [0]",
+                        from: leaveFrom, to: leaveTo);
+    } else {
+        expectAllWithin(t: t, w: w, name: "the leave Windows posts after it is at the pump's moment",
+                        want: "PointerLeave mouse1 [0]", from: moveTo, to: movePumped);
+    }
     Instant wheelFrom = monotonicNow();
     windowtests_send_wheel(hwnd: hwnd, delta: 120);
     Instant wheelTo = monotonicNow();

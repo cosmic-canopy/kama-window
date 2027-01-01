@@ -121,12 +121,13 @@ question.
 ## WIN-12: Linux and macOS
 
 Linux and macOS build the vendored GLFW's X11 and Cocoa backends and run the gate in CI, and `nativeHandle()` answers
-on Win32 alone. This row:
+on Win32 and, since 2027-01-01, X11. This row:
 - builds GLFW's Wayland backend beside X11, as GLFW's own build does on Linux: `tools/vendor-glfw.sh` generates its
   protocol headers with `wayland-scanner` and vendors them, and Linux then needs `wayland-client`'s and `xkbcommon`'s
   headers to build. The vendored GLFW builds X11 alone until then, so a Wayland desktop opens the window through
   XWayland (the owner, 2026-12-11: X11 first, as friendly-fire-department builds it);
-- answers X11's, Wayland's and Cocoa's handles through GLFW's native access;
+- answers Wayland's and Cocoa's handles through GLFW's native access, and turns on there the cases the tests drive a
+  window for, as X11's are (`tests/csrc/hooks.h`: a macOS run still skips them, each saying so);
 - reads gamepads on each through SDL3, vendored on Windows alone so far (SPEC § Gamepads);
 - runs `tests/` on each, the Steam Deck among them;
 - holds each in the gate where a machine can run it.

@@ -134,6 +134,10 @@ int32_t winseam_closed(winseam_window *window);
 // Records alive in the process, for the tests.
 int32_t winseam_live_records(void);
 
+// Whether a system window opened from now on is shown as it opens (1, the default) or stays hidden (0): a test's switch,
+// so a case that needs a window but not its sight shows none. Nothing on the web.
+void winseam_show_windows(int32_t on);
+
 // Take the system's pending events into every open window's ring: natively GLFW's, on the web the queues the package's
 // JS library fills. Headless, nothing.
 void winseam_pump(winseam_window *window);

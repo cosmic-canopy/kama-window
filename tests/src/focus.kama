@@ -13,10 +13,13 @@ import {
 export { openOptions, focusCases };
 
 extern "hooks.h";
-extern fn int32 windowtests_win32();
+extern fn int32 windowtests_system();
 extern fn int32 windowtests_is_visible(UnsafePtr hwnd);
 extern fn int32 windowtests_is_foreground(UnsafePtr hwnd);
 extern fn int32 windowtests_focus_on_show(UnsafePtr hwnd);
+extern fn int32 windowtests_asks_no_focus(UnsafePtr hwnd);
+extern fn int32 windowtests_manage(int32 on);
+extern fn int32 windowtests_managed_asked();
 extern fn void windowtests_shown_next(int32 shown);
 
 // The default options take the focus, as a game does at launch; the tests' own take none.
@@ -40,6 +43,13 @@ unsafe fn int32 focusOnShow(const ref Window w) {
     return windowtests_focus_on_show(hwnd: n.window());
 }
 
+// 1 when `w` asks X11's window manager to leave the focus where it is, 0 when it does not; -1 where no window does.
+@compileFor(!ARCH_WASM32)
+unsafe fn int32 asksNoFocus(const ref Window w) {
+    NativeWindow n = w.nativeHandle();
+    return windowtests_asks_no_focus(hwnd: n.window());
+}
+
 // "" when `got` is `want`, as FOCUS_ON_SHOW.
 @compileFor(!ARCH_WASM32)
 fn string asked(int32 got, int32 want) {
@@ -52,10 +62,9 @@ fn string asked(int32 got, int32 want) {
 unsafe fn bool focusCases(ref Tally t) {
     string skip = envOr(name: "KAMA_WINDOW_NO_DISPLAY", dflt: "");
     if (!skip.isEmpty()) { println(s: "skip the focus cases (KAMA_WINDOW_NO_DISPLAY is set)"); return true; }
-    if (windowtests_win32() != 1) { println(s: "skip the focus cases: only Win32 answers them"); return true; }
+    if (windowtests_system() == 0) { println(s: "skip the focus cases: no system here answers them yet (WIN-12)"); return true; }
 
-    // Hidden: GLFW keeps a hint until it terminates, so the hidden one is set while a window keeps GLFW up, and unset
-    // before the last one goes.
+    // Hidden, until `windowtests_shown_next(1)`.
     windowtests_shown_next(shown: 0);
     Result<Window, WindowError> first = Window.openWith(title: "@kama/window hidden", width: 120, height: 80,
                                                         options: quietly());
@@ -70,11 +79,24 @@ unsafe fn bool focusCases(ref Tally t) {
     };
     string quietWhy = asked(got: focusOnShow(w: unfocused), want: 0);
     t.verdict(name: "a window opened with focused false would not take the focus when shown", why: quietWhy);
+    // On X11 the window manager gives the focus, whatever GLFW asked, to a window that says nothing of it (GNOME's did).
+    int32 asks = asksNoFocus(w: unfocused);
+    if (asks >= 0) {
+        string why = "";
+        if (asks != 1) { why = "its _NET_WM_USER_TIME is not 0"; }
+        t.verdict(name: "a window opened with focused false asks X11's window manager to leave the focus", why: why);
+        if (asks != 1) { quietWhy = copy why; }
+    }
     Result<Window, WindowError> second = Window.open(title: "@kama/window hidden", width: 120, height: 80);
     match (give second) {
         case Ok(value: w): {
             t.verdict(name: "a plain open after an unfocused one would take the focus: the option does not leak",
                       why: asked(got: focusOnShow(w: w), want: 1));
+            if (asks >= 0) {
+                string why = "";
+                if (asksNoFocus(w: w) != 0) { why = "its _NET_WM_USER_TIME is 0"; }
+                t.verdict(name: "nor does what it asks X11's window manager", why: why);
+            }
         }
         case Err(error: e): {
             string why = e.message();
@@ -93,9 +115,18 @@ unsafe fn bool focusCases(ref Tally t) {
     windowtests_shown_next(shown: 1);
     if (!quietWhy.isEmpty()) { println(s: "skip every shown window: each would take the focus"); return false; }
 
-    // Shown, unfocused: the foreground stays where it was.
+    // Shown, unfocused: the foreground stays where it was. On X11 with no window manager (Xvfb) the tests are it, and see
+    // what the window had asked by the time it was shown, when one reads it; a desktop's own shows it in the foreground.
+    int32 managing = windowtests_manage(on: 1);
     Result<Window, WindowError> third = Window.openWith(title: "@kama/window unfocused", width: 120, height: 80,
                                                         options: quietly());
+    if (managing == 1) {
+        string late = "";
+        int32 had = windowtests_managed_asked();
+        if (had != 1) { late = "by then it had asked for nothing (${had})"; }
+        t.verdict(name: "a window opened with focused false has asked for no focus by the time it is shown", why: late);
+        windowtests_manage(on: 0);
+    }
     match (give third) {
         case Ok(value: w): {
             w.pump();

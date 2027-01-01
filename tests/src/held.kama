@@ -16,7 +16,7 @@ import {
 export { heldCases, heldSystem, drained, expectDrained };
 
 extern "hooks.h";
-extern fn int32 windowtests_win32();
+extern fn int32 windowtests_system();
 extern fn int32 windowtests_send_key(UnsafePtr hwnd, int32 vk, int32 up);
 extern fn int32 windowtests_send_focus(UnsafePtr hwnd, int32 focused);
 extern fn int32 windowtests_is_visible(UnsafePtr hwnd);
@@ -333,7 +333,11 @@ unsafe fn void heldSystem(ref Tally t) { }
 unsafe fn void heldSystem(ref Tally t) {
     string skip = envOr(name: "KAMA_WINDOW_NO_DISPLAY", dflt: "");
     if (!skip.isEmpty()) { println(s: "skip the held keys on a system window (KAMA_WINDOW_NO_DISPLAY is set)"); return; }
-    if (windowtests_win32() != 1) { println(s: "skip the held keys on a system window: only Win32 answers them"); return; }
+    int32 system = windowtests_system();
+    if (system == 0) { println(s: "skip the held keys on a system window: no system here answers them yet (WIN-12)"); return; }
+    // A key press alone types on X11, where GLFW reads its text; on Windows the text is a message of its own, not sent here.
+    string pressed = "KeyDown 26 0 false";
+    if (system == 2) { pressed = "KeyDown 26 0 false; Text 119"; }
     windowtests_shown_next(shown: 0);
     Result<Window, WindowError> opened = Window.openWith(title: "@kama/window held", width: 120, height: 80,
                                                          options: quietly());
@@ -355,14 +359,14 @@ unsafe fn void heldSystem(ref Tally t) {
     windowtests_send_focus(hwnd: hwnd, focused: 0);
     w.pump();
     expectDrained(t: t, w: w, name: "a system window releases a held key once at a focus loss, GLFW's own up dropped",
-                  want: "KeyDown 26 0 false; KeyUp 26 0; Focus false");
+                  want: "${pressed}; KeyUp 26 0; Focus false");
 
     windowtests_send_key(hwnd: hwnd, vk: keyW, up: 0);
     windowtests_send_focus(hwnd: hwnd, focused: 1);
     windowtests_send_key(hwnd: hwnd, vk: keyW, up: 1);
     w.pump();
     expectDrained(t: t, w: w, name: "a system window releases a held key at a focus gain, and the system's later up is dropped",
-                  want: "KeyDown 26 0 false; KeyUp 26 0; Focus true");
+                  want: "${pressed}; KeyUp 26 0; Focus true");
 
     string why = "";
     if (windowtests_is_visible(hwnd: hwnd) != 0) { why = "it is shown"; }

@@ -22,6 +22,11 @@
 #if defined(_WIN32)
 #define GLFW_EXPOSE_NATIVE_WIN32
 #include <GLFW/glfw3native.h>
+#elif defined(__linux__)
+#include <dlfcn.h>
+#include <X11/Xatom.h>
+#define GLFW_EXPOSE_NATIVE_X11
+#include <GLFW/glfw3native.h>
 #endif
 #endif
 
@@ -1228,6 +1233,35 @@ static void on_close(GLFWwindow *g) {
     push_simple(w, WINSEAM_CLOSE_REQUESTED, 0, 0, 0, callback_time(w));
 }
 
+#if defined(__linux__)
+// Whether GLFW runs on X11 (on Wayland its X11 functions answer nothing: WIN-12).
+static int on_x11(void) { return glfwGetPlatform() == GLFW_PLATFORM_X11; }
+
+// Tells the window manager to leave the focus where it is as the window is shown: _NET_WM_USER_TIME at 0, which "can be
+// used to request that the window not be initially focused when it is mapped" (the window manager specification). On X11
+// the focus is the window manager's to give, and one gives it to a new window that says nothing (GNOME's Mutter, run on
+// 2027-01-01), while GLFW only leaves out its own request. Xlib is the one GLFW loaded, by the name it loads it by, so
+// a program links none.
+static void ask_no_focus(GLFWwindow *g) {
+    void *xlib = dlopen("libX11.so.6", RTLD_LAZY | RTLD_LOCAL);
+    if (xlib == NULL) return;
+    Atom (*intern)(Display *, const char *, Bool);
+    int (*change)(Display *, Window, Atom, Atom, int, int, const unsigned char *, int);
+    *(void **)&intern = dlsym(xlib, "XInternAtom");
+    *(void **)&change = dlsym(xlib, "XChangeProperty");
+    if (intern != NULL && change != NULL) {
+        Display *d = glfwGetX11Display();
+        const long never = 0;   // Xlib takes a 32-bit property's values as longs
+        change(d, glfwGetX11Window(g), intern(d, "_NET_WM_USER_TIME", False), XA_CARDINAL, 32, PropModeReplace,
+               (const unsigned char *)&never, 1);
+    }
+    dlclose(xlib);
+}
+#endif
+
+static int32_t g_show = 1;   // `winseam_show_windows`
+void winseam_show_windows(int32_t on) { g_show = on ? 1 : 0; }
+
 winseam_window *winseam_open(const char *title, int32_t width, int32_t height, int32_t focused, const char *canvas,
                              int32_t sized_by_page, uint8_t *why, int32_t capacity, int32_t *why_length) {
     (void)canvas; (void)sized_by_page;   // the web's
@@ -1253,6 +1287,11 @@ winseam_window *winseam_open(const char *title, int32_t width, int32_t height, i
     int focus = focused ? GLFW_TRUE : GLFW_FALSE;
     glfwWindowHint(GLFW_FOCUSED, focus);
     glfwWindowHint(GLFW_FOCUS_ON_SHOW, focus);
+    int show = g_show;
+#if defined(__linux__)
+    if (on_x11()) show = 0;   // shown below, once it has said what the window manager reads as it is shown
+#endif
+    glfwWindowHint(GLFW_VISIBLE, show ? GLFW_TRUE : GLFW_FALSE);
     w->glfw = glfwCreateWindow(width, height, title, NULL, NULL);
     if (w->glfw == NULL) {
         const char *description = NULL;
@@ -1263,6 +1302,12 @@ winseam_window *winseam_open(const char *title, int32_t width, int32_t height, i
         if (g_glfw_users == 0) { sdl_stop(); glfwTerminate(); }
         return NULL;
     }
+#if defined(__linux__)
+    if (on_x11()) {
+        if (!focused) ask_no_focus(w->glfw);
+        if (g_show) glfwShowWindow(w->glfw);   // and takes the focus, or not, as FOCUS_ON_SHOW says
+    }
+#endif
     glfwSetWindowUserPointer(w->glfw, w);
     glfwSetKeyCallback(w->glfw, on_key);
     glfwSetCharCallback(w->glfw, on_char);
@@ -1343,12 +1388,15 @@ static void set_cursor(winseam_window *w, int32_t mode, uint64_t at) {
     }
 }
 
+// Cocoa's, and Wayland's on Linux, come with their halves of WIN-12.
 int32_t winseam_native_kind(winseam_window *w) {
     if (w->glfw == NULL) return 0;
 #if defined(_WIN32)
     return 1;
+#elif defined(__linux__)
+    return on_x11() ? 2 : 0;
 #else
-    return 0;   // X11, Wayland and Cocoa come with their legs (not built or verified yet)
+    return 0;
 #endif
 }
 
@@ -1356,15 +1404,20 @@ void *winseam_native_display(winseam_window *w) {
     if (w->glfw == NULL) return NULL;
 #if defined(_WIN32)
     return (void *)GetModuleHandleW(NULL);
+#elif defined(__linux__)
+    return on_x11() ? (void *)glfwGetX11Display() : NULL;
 #else
     return NULL;
 #endif
 }
 
+// X11's window is a number, not an address: it is the pointer's value.
 void *winseam_native_window(winseam_window *w) {
     if (w->glfw == NULL) return NULL;
 #if defined(_WIN32)
     return (void *)glfwGetWin32Window(w->glfw);
+#elif defined(__linux__)
+    return on_x11() ? (void *)(uintptr_t)glfwGetX11Window(w->glfw) : NULL;
 #else
     return NULL;
 #endif

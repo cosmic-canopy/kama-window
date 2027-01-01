@@ -4,7 +4,8 @@
 //
 // Both ends hold it, and each is held here on its own, so a case notices either end missing:
 // - **the seam passes none.** Natively an input method's WM_UNICHAR, which GLFW 3.5.1 hands to the char callback
-//   unchecked (WM_CHAR joins surrogates first), read from the window's ring in C before the program reads it; on the
+//   unchecked (WM_CHAR joins surrogates first), as it does X11's text and keysyms, read from the window's ring in C
+//   before the program reads it; on the
 //   web the page's `typed`, which reads a keydown's `key`, called directly;
 // - **`eventOf` reads none:** a record of such a value put into the ring past the seam is skipped, and the next event
 //   comes out.
@@ -21,7 +22,7 @@ import {
 export { scalarSystem, webScalarCases };
 
 extern "hooks.h";
-extern fn int32 windowtests_win32();
+extern fn int32 windowtests_system();
 extern fn void windowtests_shown_next(int32 shown);
 extern fn int32 windowtests_send_unichar(UnsafePtr hwnd, uint32 codepoint);
 extern fn int32 windowtests_unichar_ring(UnsafePtr hwnd, uint32 codepoint, UnsafePtr<int32> first);
@@ -45,12 +46,12 @@ unsafe fn void ringHolds(ref Tally t, UnsafePtr hwnd, uint32 cp, int32 want, int
 @compileFor(ARCH_WASM32)
 unsafe fn void scalarSystem(ref Tally t) { }
 
-// Natively, on a hidden system window driven by Win32 messages.
+// Natively, on a hidden system window the tests drive (hooks.h).
 @compileFor(!ARCH_WASM32)
 unsafe fn void scalarSystem(ref Tally t) {
     string skip = envOr(name: "KAMA_WINDOW_NO_DISPLAY", dflt: "");
     if (!skip.isEmpty()) { println(s: "skip the scalar values on a system window (KAMA_WINDOW_NO_DISPLAY is set)"); return; }
-    if (windowtests_win32() != 1) { println(s: "skip the scalar values on a system window: only Win32 sends them"); return; }
+    if (windowtests_system() == 0) { println(s: "skip the scalar values on a system window: no system here sends them yet (WIN-12)"); return; }
     windowtests_shown_next(shown: 0);
     Result<Window, WindowError> opened = Window.openWith(title: "@kama/window scalar values", width: 120, height: 80,
                                                          options: quietly());
@@ -69,13 +70,13 @@ unsafe fn void scalarSystem(ref Tally t) {
     UnsafePtr hwnd = n.window();
 
     ringHolds(t: t, hwnd: hwnd, cp: 55296, want: 0, wantFirst: 0,
-              name: "WM_UNICHAR's lone high surrogate puts no Text record in the ring");
+              name: "an input method's lone high surrogate puts no Text record in the ring");
     ringHolds(t: t, hwnd: hwnd, cp: 57343, want: 0, wantFirst: 0,
               name: "nor its lone low surrogate");
     ringHolds(t: t, hwnd: hwnd, cp: 1114112, want: 0, wantFirst: 0,
               name: "nor a value one past U+10FFFF");
     ringHolds(t: t, hwnd: hwnd, cp: 4294967295, want: 0, wantFirst: 0,
-              name: "nor the largest value WM_UNICHAR carries");
+              name: "nor the largest value one can send");
     ringHolds(t: t, hwnd: hwnd, cp: 1114111, want: 1, wantFirst: 1114111,
               name: "and U+10FFFF, the last scalar value, puts its Text record in the ring");
     ringHolds(t: t, hwnd: hwnd, cp: 57344, want: 1, wantFirst: 57344,
@@ -85,11 +86,11 @@ unsafe fn void scalarSystem(ref Tally t) {
     windowtests_send_unichar(hwnd: hwnd, codepoint: 1114112);
     windowtests_send_unichar(hwnd: hwnd, codepoint: 97);
     w.pump();
-    expectDrained(t: t, w: w, name: "a surrogate and a value past U+10FFFF by WM_UNICHAR type nothing, and the program goes on",
+    expectDrained(t: t, w: w, name: "a surrogate and a value past U+10FFFF from an input method type nothing, and the program goes on",
                   want: "Text 97");
     windowtests_send_unichar(hwnd: hwnd, codepoint: 128512);
     w.pump();
-    expectDrained(t: t, w: w, name: "a scalar value past the Basic Multilingual Plane by WM_UNICHAR types", want: "Text 128512");
+    expectDrained(t: t, w: w, name: "a scalar value past the Basic Multilingual Plane from an input method types", want: "Text 128512");
 
     windowtests_post_text(hwnd: hwnd, value: 55296);
     windowtests_post_text(hwnd: hwnd, value: 1114112);

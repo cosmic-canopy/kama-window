@@ -16,7 +16,8 @@ import {
 export { Tally, describe, summary };
 
 extern "hooks.h";
-extern fn int32 windowtests_win32();
+extern fn int32 windowtests_system();
+extern fn int32 windowtests_is_window(UnsafePtr hwnd);
 
 type resource Tally {
     int32 runs = 0;
@@ -244,17 +245,27 @@ unsafe fn void systemWindow(ref Tally t) {
             }
             NativeWindow n = w.nativeHandle();
             bool has = n.window() != null;
-            if (windowtests_win32() == 1) {
+            int32 system = windowtests_system();
+            if (system == 1) {
                 if (has) { t.verdict(name: "a system window has a native handle", why: ""); }
                 else { t.verdict(name: "a system window has a native handle", why: "none on Win32"); }
+            } else if (system == 2) {
+                // What a GPU surface is made from: the kind, GLFW's connection, and a window the server knows.
+                bool x11 = match (n.kind()) { case X11: true; case None: false; case Win32: false; case Wayland: false;
+                                              case Cocoa: false; case Canvas: false; };
+                string why = "";
+                if (!x11) { why = "its kind is not X11"; }
+                else if (n.display() == null) { why = "it has no display"; }
+                else if (windowtests_is_window(hwnd: n.window()) != 1) { why = "the X server has no such window"; }
+                t.verdict(name: "a system window's handle is X11's: its display, and the window the server knows", why: why);
             } else {
-                // Natively only Win32's handles are answered so far (SPEC.md): X11's, Wayland's and Cocoa's come with
-                // WIN-12, which turns this case red and holds them as Win32's is held.
+                // macOS: Cocoa's handle comes with WIN-12's other half, which turns this case red and holds it as
+                // Win32's and X11's are held.
                 bool none = match (n.kind()) { case None: true; case Win32: false; case X11: false; case Wayland: false;
                                              case Cocoa: false; case Canvas: false; };
-                if (none && !has) { t.verdict(name: "off Win32, a system window has no native handle yet (WIN-12)", why: ""); }
+                if (none && !has) { t.verdict(name: "on macOS, a system window has no native handle yet (WIN-12)", why: ""); }
                 else {
-                    t.verdict(name: "off Win32, a system window has no native handle yet (WIN-12)",
+                    t.verdict(name: "on macOS, a system window has no native handle yet (WIN-12)",
                               why: "it has one: hold it as Win32's is held");
                 }
             }

@@ -22,7 +22,7 @@ extern fn void winseam_system_pad(int32 slot, int32 connected, UnsafePtr<const f
 extern fn int32 winseam_system_pad_rumbled(int32 slot, UnsafePtr<float32> motors, UnsafePtr<int32> milliseconds);
 
 extern "hooks.h";
-extern fn int32 windowtests_win32();
+extern fn int32 windowtests_system();
 extern fn uint32 windowtests_virtual_pad(UnsafePtr<const cchar> name, int32 trigger_motors);
 extern fn int32 windowtests_virtual_button(uint32 id, int32 button, int32 down);
 extern fn int32 windowtests_virtual_axis(uint32 id, int32 axis, int32 value);
@@ -208,10 +208,10 @@ unsafe fn void rumbleCases(ref Tally t) {
                   why: "it was taken");
             NativeWindow n = w.nativeHandle();
             UnsafePtr hwnd = n.window();
-            // The tests give the focus by a Win32 message (hooks.c), so the window never takes the real one. Off Win32
-            // they give none yet, so the cases a focused window answers wait for WIN-12's X11, Wayland and Cocoa
-            // handles: the helper's refusal is held there, and WIN-12 turns that case red and these cases on.
-            bool focusable = windowtests_win32() == 1;
+            // The tests give the focus by a system's own message (hooks.h), so the window never takes the real one. On
+            // macOS they give none yet, so the cases a focused window answers wait for WIN-12's other half: the helper's
+            // refusal is held there, and it turns that case red and these cases on.
+            bool focusable = windowtests_system() != 0;
             int32 gave = windowtests_send_focus(hwnd: hwnd, focused: 1);
             bool took = false;
             if (focusable) {
@@ -234,9 +234,9 @@ unsafe fn void rumbleCases(ref Tally t) {
                 check(t: t, name: "an empty slot rumbles nothing",
                       ok: !w.rumble(slot: 5, strong: 1.0, weak: 1.0, milliseconds: 100), why: "it took one");
             } else {
-                check(t: t, name: "off Win32, the tests give a window no focus yet (WIN-12)", ok: gave == -1,
+                check(t: t, name: "on macOS, the tests give a window no focus yet (WIN-12)", ok: gave == -1,
                       why: "it gave one: run the focused rumble cases here");
-                println(s: "skip a focused window's rumble, taken, clamped, by trigger motors or refused them, none in an empty slot, and stopped at a focus loss: the tests give the focus by a Win32 message alone (WIN-12)");
+                println(s: "skip a focused window's rumble, taken, clamped, by trigger motors or refused them, none in an empty slot, and stopped at a focus loss: the tests give no focus on macOS yet (WIN-12)");
             }
             Optional<PadInfo> plain = w.padInfo(slot: 0);
             Optional<PadInfo> full = w.padInfo(slot: 1);
@@ -290,7 +290,7 @@ unsafe fn bool mapped(const ref Window w, int32 slot) {
 // mapping added while the program runs maps it in place and is kept across SDL's restarts.
 @compileFor(!ARCH_WASM32)
 unsafe fn void mappingCases(ref Tally t) {
-    if (windowtests_win32() != 1) { println(s: "skip the pad mappings (SDL is vendored on Windows so far)"); return; }
+    if (windowtests_system() != 1) { println(s: "skip the pad mappings (SDL is vendored on Windows so far)"); return; }
     string kept = "03000000ffff0000eeee000000000000";
     Result<Window, WindowError> opened = Window.openWith(title: "@kama/window mappings", width: 160, height: 100,
                                                          options: padWindow());
@@ -389,7 +389,7 @@ unsafe fn int32 slotNamed(const ref Window w, const ref string name) {
 // package's backend like any other. Windows only, until WIN-12 vendors SDL for Linux and macOS.
 @compileFor(!ARCH_WASM32)
 unsafe fn void virtualPad(ref Tally t) {
-    if (windowtests_win32() != 1) { println(s: "skip SDL's virtual pad (SDL is vendored on Windows so far)"); return; }
+    if (windowtests_system() != 1) { println(s: "skip SDL's virtual pad (SDL is vendored on Windows so far)"); return; }
     int32 runningBefore = windowtests_sdl_running();
     check(t: t, name: "SDL stops with the last system window", ok: runningBefore == 0,
           why: "SDL is still up after every earlier window closed");

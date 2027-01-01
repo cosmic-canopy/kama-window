@@ -5,6 +5,17 @@ package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **X11's handle** (WIN-12, 2027-01-01): on Linux `nativeHandle()` answers `NativeKind::X11`, Xlib's `Display*` and its
+  `Window`, where it answered `None`, so a GPU surface can be made on the window. `tests/` runs on X11 the cases it ran on
+  Win32 alone: 315 under Xvfb, where it ran 264.
+
+### Fixed
+
+- **On X11 a window opened with `focused` false took the focus** under a window manager that gives it to a new window
+  (GNOME's does). It now asks for none before it is shown (WIN-12, 2027-01-01). A program needs no change.
+
 ### Changed
 
 - **It needs kama 0.9.1523 or later,** for kama's `const` rules (its KR-532): `UnsafeConstPtr<T>` is spelled

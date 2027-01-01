@@ -47,7 +47,7 @@ per source, never in `cflags`, so no machine installs GLFW. `tools/test.sh` pass
 owner, 2026-11-08: "The bar is production grade general solutions"). kama's design is where it started. Each departure
 is recorded here with its reason, and the owner relays them to kama. **Kept** marks the production answer. A
 **stopgap** is fixed before the first publish, and says what replaces it. Not departures but not built yet: native
-handles beyond Win32 (X11, Wayland, Cocoa), and GLFW's Wayland backend. kama reviewed this list on 2026-11-08 (`../kama-notes-for-kyoten.md`); its points are folded in below.
+handles beyond Win32 and X11 (Wayland, Cocoa), and GLFW's Wayland backend. kama reviewed this list on 2026-11-08 (`../kama-notes-for-kyoten.md`); its points are folded in below.
 
 1. **Kept: the ring is C for both kinds of window.** A headless window is the ring with no GLFW window behind it, so one
    queue is tested and a headless test never initialises GLFW (no display needed). GLFW 3.4's null platform was not
@@ -283,6 +283,8 @@ handles beyond Win32 (X11, Wayland, Cocoa), and GLFW's Wayland backend. kama rev
      caught the same way. A sixth, dropping only `GLFW_FOCUSED`, is not run: catching it means a window takes the
      foreground once, and the foreground case holds it.
    - `@kama/gpu`'s tests open through it too, and its `examples/clear` leaves the focus where it is under `--frames`.
+   - **On X11 the hints were not enough,** found and fixed with WIN-12 (item 13): the window manager gave the focus to an
+     unfocused window all the same.
    - On the web, `focused` is WIN-3's: a canvas takes the focus only when the page gives it.
 7. **Missing: pointers other than a mouse (WIN-3, WIN-11), and Android (WIN-13)** (kama's review).
    - **Pointer events.** A phone, a tablet and a pen need touch and pen input as well as the mouse. **The production
@@ -890,6 +892,32 @@ handles beyond Win32 (X11, Wayland, Cocoa), and GLFW's Wayland backend. kama rev
   `../kyoten/docs/research/harvest.md` § 2 (the input event vocabulary and the fold) and § 3 (the platform header:
   window, surface, keys, mouse and pads).
 
+13. **Built on 2027-01-01: X11's handle, and the system cases on X11 (WIN-12's Linux half, its first part)** (kama
+   0.9.1523, the Linux box).
+   - **The handle is GLFW's own:** kind `X11`, `glfwGetX11Display()` and `glfwGetX11Window()`, as friendly-fire-department
+     and the-mallow-man make their surfaces. Each asks `glfwGetPlatform()` first, so GLFW's Wayland backend can join. The
+     window is a number, the pointer's value. Proved past the tests by a probe drawing on it with wgpu-native
+     v29.0.1.1 on lavapipe and on an RTX 4090, each window then read back from the X server, every pixel right.
+   - **An unfocused window took the focus under GNOME,** reproduced before the fix: a window opened with the focus lost it
+     to a second one opened with `focused` false. GLFW 3.5.1 leaves out its own request and says nothing else, and Mutter
+     gives the focus to a new window with no `_NET_WM_USER_TIME` ("no information about window %s found",
+     its `src/core/window.c`). The window manager specification's answer is the property at 0, which "can be used to
+     request that the window not be initially focused when it is mapped". It must be there before the window is shown, so on
+     X11 the seam creates every window hidden, sets it, then shows the window. GNOME then left the focus alone, and a
+     focused window still took it.
+   - **No Xlib is linked:** the two functions come from the library GLFW has already loaded, by the name it loads it by.
+   - **`winseam_show_windows`** replaces the tests' own GLFW hint, which that order would undo: a hidden window is now
+     asked of the seam, on every system.
+   - **The cases Win32's messages drove run on X11 too** (`tests/csrc/hooks_x11.c`): each is the event the X server would
+     send, sent to the window on GLFW's connection and polled at once. Two differ, each said in its case: a key's press
+     types its text with it, and a mouse's leave is an event like any other. A character with no key goes through GLFW's
+     `_glfwInputChar` (`hooks_internal.c`), since the keysym of a surrogate would have to be mapped to a key for the whole
+     server. 315 cases under Xvfb, where 264 ran, and 314 under GNOME Shell 46, run on a virtual display with a home, a
+     runtime folder and buses of its own, so a run never reaches the desktop.
+   - **When the window asks is held by the tests being the window manager** (`windowtests_manage`), under Xvfb, which has
+     none: a mutation that asked after the window was shown passed every other case. They are told as it asks to be shown,
+     read what it has said, and then show it. A server with a window manager refuses them, and its own shows the fault.
+
 ## Rules
 
 - **Never edit `../kama` from here.** A compiler or std gap goes in [KAMA_GAPS.md](KAMA_GAPS.md), with a minimal repro
@@ -921,8 +949,8 @@ with a skip line; unset, a machine runs the browsers it has. There the pinned br
 against updating itself, and refused once it is no longer the pinned version, which a policy cannot undo (kyoten's
 KYR-13, 2026-12-09: on macOS's runner a fresh 160.0 updated itself during a run, and kyoten's Windows machine's had
 become 161.0.1); and Edge and Chrome as installed are left out (`KAMA_BROWSERS_INSTALLED=0`), since they run on a real GPU, which a hosted runner has none of. On Linux the
-gate runs under Xvfb, so a window opens. Off Win32, the cases that drive a window by a Win32 message skip, each saying
-so, until WIN-12, and on Windows a native run that skips one fails. Every failure is a FAIL line (`must`, `logged`,
+gate runs under Xvfb, so a window opens. On macOS the cases that drive a window by its system's own messages skip, each
+saying so, until WIN-12, and on Windows a native run that skips one fails. Every failure is a FAIL line (`must`, `logged`,
 `buildFailed`), and each is an annotation carrying the output after it (`.github/annotate.awk`, kyoten's). A line is
 looked for in a log by reading the file itself (`hasLine`), never through a pipe into `grep -q`: that stops at its first
 match and cuts the writer off, which `pipefail` read as a failure on macOS's runner once a log outgrew the pipe (its
