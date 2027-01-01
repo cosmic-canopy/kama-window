@@ -69,7 +69,7 @@ int32_t windowtests_cstr_is(const void *p, const char *s);
 
 // A pad that SDL's own joystick layer reads, with no device: an SDL virtual gamepad named `name`, standard layout, for
 // the package's SDL backend to find (WIN-4, decision 8). It needs SDL started, which the package does as its first
-// system window opens. Its id, or 0 when SDL refused or is not here (off Windows, until WIN-12). Buttons and axes in
+// system window opens. Its id, or 0 when SDL refused or is not here (on macOS, until WIN-12). Buttons and axes in
 // SDL's own numbering (SDL_GamepadButton, SDL_GamepadAxis); an axis -32768 to 32767, a trigger 0 to 32767. It has two
 // rumble motors, and a motor in each trigger when `trigger_motors` is 1.
 uint32_t windowtests_virtual_pad(const char *name, int32_t trigger_motors);
@@ -78,7 +78,7 @@ int32_t windowtests_virtual_axis(uint32_t id, int32_t axis, int32_t value);
 void windowtests_virtual_detach(uint32_t id);
 // The process's SIGINT handler as it stands, left in place: what a library that took the program's Ctrl+C would change.
 void *windowtests_sigint_handler(void);
-// 1 while SDL's gamepad subsystem is up, 0 when it is not; -1 off Windows.
+// 1 while SDL's gamepad subsystem is up, 0 when it is not; -1 on macOS and the web.
 int32_t windowtests_sdl_running(void);
 // How many rumble requests SDL handed the virtual pad `id`, and the last ones' motors as SDL handed them (0 to 65535);
 // -1 when there is no such pad, or off Windows.
@@ -89,7 +89,7 @@ uint32_t windowtests_virtual_joystick(const char *name, int32_t buttons, int32_t
 int32_t windowtests_virtual_hat(uint32_t id, int32_t hat, int32_t value);
 // A virtual pad's GUID as SDL writes it, 32 hex digits, into `into` (capacity at least 33); its length, or 0.
 int32_t windowtests_virtual_guid(uint32_t id, char *into, int32_t capacity);
-// 1 when SDL has a mapping for the pad with GUID `guid`, 0 when not; -1 off Windows.
+// 1 when SDL has a mapping for the pad with GUID `guid`, 0 when not; -1 on macOS and the web.
 int32_t windowtests_mapping_known(const char *guid);
 
 // On the web, the tests' own JS library (tests/js/windowtests.js): DOM events dispatched at the element a selector names,

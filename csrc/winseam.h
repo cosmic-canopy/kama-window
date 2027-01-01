@@ -163,7 +163,7 @@ uint64_t winseam_pad_at(winseam_window *window, int32_t slot);
 // hold is released at once.
 void winseam_set_pads_when_unfocused(winseam_window *window, int32_t on);
 
-// The system's pads (WIN-4, decision 1). Every pump of a system window reads them once (natively SDL3, on Windows so far;
+// The system's pads (WIN-4, decision 1). Every pump of a system window reads them once (natively SDL3, on Windows and Linux;
 // on the web the Gamepad API) into one process-wide table, and hands each slot's sample to every open system window,
 // as `glfwPollEvents` takes every GLFW window's events. A new pad takes the lowest free slot and keeps it while it stays.
 // A headless window has none.

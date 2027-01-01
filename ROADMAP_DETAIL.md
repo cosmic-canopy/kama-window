@@ -128,7 +128,10 @@ on Win32 and, since 2027-01-01, X11. This row:
   XWayland (the owner, 2026-12-11: X11 first, as friendly-fire-department builds it);
 - answers Wayland's and Cocoa's handles through GLFW's native access, and turns on there the cases the tests drive a
   window for, as X11's are (`tests/csrc/hooks.h`: a macOS run still skips them, each saying so);
-- reads gamepads on each through SDL3, vendored on Windows alone so far (SPEC § Gamepads);
+- reads gamepads on macOS through SDL3, as Windows and, since 2027-01-01, Linux do: `tools/vendor-sdl.sh` gains a Mac's
+  half, configured on a Mac;
+- tries a real pad on Linux, by USB and by Bluetooth, a DualSense among them, which SDL reads through hidraw: the kernel
+  pads the tests were proved with are an Xbox 360's, read by evdev;
 - runs `tests/` on each, the Steam Deck among them;
 - holds each in the gate where a machine can run it.
 

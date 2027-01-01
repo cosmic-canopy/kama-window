@@ -207,19 +207,26 @@ int32_t windowtests_send_focus(void *xid, int32_t focused) {
     return send(xid, &e);
 }
 
-// The server's own resize, its ConfigureNotify taken once it comes: at once with no window manager, after one has agreed.
+// The server's own resize, polled until the window has the size asked. With no window manager the server has told of it by
+// the sync. One that is running may change it again as it takes a new window over (GNOME's did, in a third of the runs
+// under load), so there the size must also have stayed for a fifth of a second. One that never agrees is given three.
 int32_t windowtests_resize(void *xid, int32_t width, int32_t height) {
     GLFWwindow *g = windowtests_glfw_window((unsigned long)(uintptr_t)xid);
     if (g == NULL) return -1;
     Display *d = glfwGetX11Display();
-    int was_w = 0, was_h = 0, w = 0, h = 0;
-    glfwGetWindowSize(g, &was_w, &was_h);
+    unsigned long manager = 0;
+    const double stays = property(d, DefaultRootWindow(d), "_NET_SUPPORTING_WM_CHECK", &manager) ? 0.2 : 0.0;
     XResizeWindow(d, (Window)(uintptr_t)xid, (unsigned)width, (unsigned)height);
     XSync(d, False);
-    for (int tries = 0; tries < 20; tries++) {
+    const double from = glfwGetTime();
+    double since = -1.0;   // when the window was first seen with the size asked, and has had it from then on
+    for (double now = from; now - from < 3.0; now = glfwGetTime()) {
+        int w = 0, h = 0;
         glfwPollEvents();
         glfwGetWindowSize(g, &w, &h);
-        if (w != was_w || h != was_h) break;
+        if (w != width || h != height) since = -1.0;
+        else if (since < 0.0) since = now;
+        if (since >= 0.0 && now - since >= stays) break;
         glfwWaitEventsTimeout(0.05);
     }
     return 1;

@@ -281,6 +281,12 @@ unsafe fn string virtualGuid(uint32 id) {
     return match (give r) { case Ok(value: t): give t; case Err(error: e): ""; };
 }
 
+// The platform a mapping names for this system, as SDL writes it: SDL takes no other's.
+unsafe fn string sdlPlatform() {
+    if (windowtests_system() == 1) { return "Windows"; }
+    return "Linux";
+}
+
 unsafe fn bool mapped(const ref Window w, int32 slot) {
     Optional<PadInfo> info = w.padInfo(slot: slot);
     return match (info) { case Some(value: i): i.mapped(); case None: false; };
@@ -290,7 +296,8 @@ unsafe fn bool mapped(const ref Window w, int32 slot) {
 // mapping added while the program runs maps it in place and is kept across SDL's restarts.
 @compileFor(!ARCH_WASM32)
 unsafe fn void mappingCases(ref Tally t) {
-    if (windowtests_system() != 1) { println(s: "skip the pad mappings (SDL is vendored on Windows so far)"); return; }
+    if (windowtests_system() == 0) { println(s: "skip the pad mappings (SDL is vendored on Windows and Linux so far, WIN-12)"); return; }
+    string platform = sdlPlatform();
     string kept = "03000000ffff0000eeee000000000000";
     Result<Window, WindowError> opened = Window.openWith(title: "@kama/window mappings", width: 160, height: 100,
                                                          options: padWindow());
@@ -300,9 +307,21 @@ unsafe fn void mappingCases(ref Tally t) {
             winseam_pads_from_system(on: 1);
             w.pump();
             string ignored = drained(w: w);
-            string nes = "03000000000f00000100000000000000";
+            // An NES clone's pad on Windows; on Linux, 8BitDo's Dogbone.
+            string shipped = "03000000000f00000100000000000000";
+            if (windowtests_system() == 2) { shipped = "03000000c82d00000951000000010000"; }
             check(t: t, name: "SDL's pad database ships with the package: a pad SDL's own list lacks is mapped",
-                  ok: windowtests_mapping_known(guid: nes.cstr()) == 1, why: "SDL has no mapping for it");
+                  ok: windowtests_mapping_known(guid: shipped.cstr()) == 1, why: "SDL has no mapping for it");
+            if (windowtests_system() == 2) {
+                // The database writes these three with no comma after the platform, and SDL skips such a line.
+                string ultimate = "03000000c82d00002520000014010000";
+                string mini = "03000000c82d00001920000014010000";
+                string vivo = "05000000040700000198000001000000";
+                check(t: t, name: "the three pads whose lines the database leaves without their last comma are mapped too",
+                      ok: windowtests_mapping_known(guid: ultimate.cstr()) == 1 && windowtests_mapping_known(guid: mini.cstr()) == 1
+                          && windowtests_mapping_known(guid: vivo.cstr()) == 1,
+                      why: "SDL skipped one (tools/vendor-sdl.sh mends them)");
+            }
 
             string rawName = "kama-window raw pad";
             uint32 j = windowtests_virtual_joystick(name: rawName.cstr(), buttons: 3, axes: 2, hats: 1);
@@ -338,7 +357,7 @@ unsafe fn void mappingCases(ref Tally t) {
             ignored = drained(w: w);
 
             string guid = virtualGuid(id: j);
-            int32 took = Window::addPadMappings(text: "${guid},kama remapped pad,a:b2,b:b0,leftx:a0,lefty:a1,platform:Windows,");
+            int32 took = Window::addPadMappings(text: "${guid},kama remapped pad,a:b2,b:b0,leftx:a0,lefty:a1,platform:${platform},");
             w.pump();
             string remapped = drained(w: w);
             int32 renamed = slotNamed(w: w, name: "kama remapped pad");
@@ -351,7 +370,7 @@ unsafe fn void mappingCases(ref Tally t) {
                   why: "LeftY reads otherwise");
             check(t: t, name: "text with no mapping in it adds none", ok: Window::addPadMappings(text: "not a mapping") == 0,
                   why: "it added one");
-            int32 tookKept = Window::addPadMappings(text: "${kept},kama kept mapping,a:b0,platform:Windows,");
+            int32 tookKept = Window::addPadMappings(text: "${kept},kama kept mapping,a:b0,platform:${platform},");
             check(t: t, name: "a mapping for a pad not plugged in is taken", ok: tookKept == 1 && windowtests_mapping_known(guid: kept.cstr()) == 1,
                   why: "took ${tookKept}");
             windowtests_virtual_detach(id: j);
@@ -386,10 +405,11 @@ unsafe fn int32 slotNamed(const ref Window w, const ref string name) {
 }
 
 // SDL's own path: a virtual pad SDL's joystick layer reads, mapped by SDL to the standard layout and read by the
-// package's backend like any other. Windows only, until WIN-12 vendors SDL for Linux and macOS.
+// package's backend like any other. Windows and Linux, until WIN-12 vendors SDL for macOS.
 @compileFor(!ARCH_WASM32)
 unsafe fn void virtualPad(ref Tally t) {
-    if (windowtests_system() != 1) { println(s: "skip SDL's virtual pad (SDL is vendored on Windows so far)"); return; }
+    if (windowtests_system() == 0) { println(s: "skip SDL's virtual pad (SDL is vendored on Windows and Linux so far, WIN-12)"); return; }
+    string platform = sdlPlatform();
     int32 runningBefore = windowtests_sdl_running();
     check(t: t, name: "SDL stops with the last system window", ok: runningBefore == 0,
           why: "SDL is still up after every earlier window closed");
@@ -462,7 +482,7 @@ unsafe fn void virtualPad(ref Tally t) {
                   why: "took ${tookTriggers}, ${asked} asked, left ${left}, right ${right}");
 
             string guid = virtualGuid(id: id);
-            int32 renamedTook = Window::addPadMappings(text: "${guid},kama renamed pad,a:b0,b:b1,platform:Windows,");
+            int32 renamedTook = Window::addPadMappings(text: "${guid},kama renamed pad,a:b0,b:b1,platform:${platform},");
             w.pump();
             int32 renamed = slotNamed(w: w, name: "kama renamed pad");
             check(t: t, name: "a mapping added for a mapped pad takes over, its name with it, in the same slot",

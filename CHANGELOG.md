@@ -10,6 +10,9 @@ package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **X11's handle** (WIN-12, 2027-01-01): on Linux `nativeHandle()` answers `NativeKind::X11`, Xlib's `Display*` and its
   `Window`, where it answered `None`, so a GPU surface can be made on the window. `tests/` runs on X11 the cases it ran on
   Win32 alone: 315 under Xvfb, where it ran 264.
+- **Gamepads on Linux** (WIN-12, 2027-01-01), through the SDL 3.4.18 that reads them on Windows: the events, the state,
+  rumble, the mapping database (its 748 Linux lines), `addPadMappings` and the raw view, where a program read none. A
+  build needs no package more, and a program runs without udev. 340 cases under Xvfb.
 
 ### Fixed
 

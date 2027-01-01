@@ -89,7 +89,7 @@ units=() ours=() flags=()
 while IFS= read -r f; do units+=("$f"); done < <(active kama.json csources "" | grep '^third_party/glfw-config/' || true)
 [ "${#units[@]}" -gt 0 ] || fail "no GLFW unit is built on this host ($host): kama.json's csources gate none on it"
 # Every C file of the package's and the tests' own that includes GLFW, header or source.
-while IFS= read -r f; do ours+=("$f"); done < <(grep -lE '#[[:space:]]*include[[:space:]]*[<"]GLFW/' csrc/* tests/csrc/* | sort)
+while IFS= read -r f; do ours+=("$f"); done < <(grep -lE '#[[:space:]]*include[[:space:]]*[<"]GLFW/' -r csrc tests/csrc | sort)
 [ "${#ours[@]}" -gt 0 ] || fail "no C file of the package's or the tests' includes GLFW: this check read nothing"
 for d in $( { active kama.json csources ""; active tests/kama.json csources tests/; } | xargs -n1 dirname | sort -u); do
     flags+=(-iquote "$d")

@@ -797,15 +797,19 @@ static void stop_rumbles(winseam_window *w) {
 // close is the one that terminates.
 static int32_t g_glfw_users = 0;
 
-#if defined(_WIN32)
+#if defined(_WIN32) || defined(__linux__)
 // ---- natively, the system's pads: SDL3's gamepad subsystem, alone, beside GLFW's windows (WIN-4, decision 1) ----------
 //
 // SDL starts with the first system window and stops with the last, as GLFW does. No SDL window exists, so SDL's own
 // background gate is inert, and the window decides what an unfocused pad reads (decision 5). On Windows SDL reads
-// GameInput where Microsoft's runtime is present, and XInput where it is not (decision 9).
+// GameInput where Microsoft's runtime is present, and XInput where it is not (decision 9). On Linux it finds pads through
+// udev, or by watching /dev/input where there is none, and reads them by evdev, or hidraw for the pads it drives itself
+// (AGENTS.window.md item 14).
 #include <SDL3/SDL.h>
 
+#if defined(_WIN32)
 extern int winseam_gameinput_usable(void);   // csrc/winseam_gameinput.cpp: SDL's own test
+#endif
 
 static int g_sdl = 0;
 // Each slot's pad as SDL opened it: a gamepad, or, for a pad no mapping knows, its joystick alone (decision 3).
@@ -832,12 +836,14 @@ static void sdl_start(void) {
     if (g_sdl) return;
     SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");              // a pad library never takes the program's Ctrl+C
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1"); // the window decides what an unfocused pad reads
+#if defined(_WIN32)
     if (winseam_gameinput_usable()) {
         SDL_SetHint(SDL_HINT_JOYSTICK_GAMEINPUT, "1");
         // Stopgap (WIN-23): with GameInput and XInput both on, SDL 3.4 adds a replugged pad twice, so XInput is turned
         // off while GameInput is usable, as SDL's main branch does inside SDL.
         SDL_SetHint(SDL_HINT_XINPUT_ENABLED, "0");
     }
+#endif
     g_sdl = SDL_Init(SDL_INIT_GAMEPAD) ? 1 : 0;
     if (!g_sdl) return;
     sdl_add_mappings(winseam_gamecontrollerdb, winseam_gamecontrollerdb_size);
@@ -1022,7 +1028,7 @@ static void read_system_pads(void) {
     }
 }
 #else
-// Linux and macOS: their SDL comes with WIN-12, each configured on its own system. Until then, no system pads.
+// macOS: its SDL comes with WIN-12, configured on a Mac. Until then, no system pads.
 static void sdl_start(void) { }
 static void sdl_stop(void) { }
 static void read_system_pads(void) { }

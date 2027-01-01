@@ -666,7 +666,7 @@ handles beyond Win32 and X11 (Wayland, Cocoa), and GLFW's Wayland backend. kama 
 
    **Where it lives:**
    - `csrc/winseam.c`: the ring's pads (`pad_take`, the release, `stop_rumbles`), the system's table, the SDL backend
-     (Windows) and the web's; `csrc/winseam_gameinput.cpp`: SDL's own test of GameInput, for the stopgap (WIN-23);
+     (Windows and Linux) and the web's; `csrc/winseam_gameinput.cpp`: SDL's own test of GameInput, for the stopgap (WIN-23);
    - `js/winseam.js`: `winseam_web_pads_read`, `winseam_web_pad`, `winseam_web_rumble`;
    - `src/window.kama`: `Gamepad`, `PadButton`, `PadAxis`, `PadInfo`, `PadRaw`, the four events, and the window's pad
      methods;
@@ -939,6 +939,15 @@ handles beyond Win32 and X11 (Wayland, Cocoa), and GLFW's Wayland backend. kama 
      headers tried here). Each is answered no, so SDL uses its own, and the script fails if one is found again.
    - **Three pads' lines are mended:** SDL skips a mapping whose platform no comma ends, as SDL_GameControllerDB writes
      two of 8BitDo's pads and one of Vivo's for Linux, so the script adds the comma.
+   - **The seam is the same code as Windows',** GameInput's stopgap aside (`csrc/winseam.c`). SDL's own path and the mappings
+     run on Linux in `tests/`, 25 cases, each mutation of the seam's starts, stops, mappings and motors caught.
+   - **Proved past the tests with a pad the kernel made** (`/dev/uinput`, an Xbox 360's ids), read from a window under Xvfb:
+     its arrival while the program runs and before it starts, its buttons, stick, trigger and d-pad, a rumble reaching the
+     kernel at the strengths asked and stopped after its time, and its removal; and all of it again with libudev refused.
+     No real pad has been plugged in yet, and no pad has been read through hidraw (ROADMAP_DETAIL.md § WIN-12).
+   - **A window manager may size a window twice as it takes it over,** found as these cases ran under GNOME on a busy
+     machine: the tests' resize took the first change of size for its own, and failed 5 runs of 15. It now waits until
+     the size asked has stayed (`windowtests_resize`): 40 of 40.
 
 ## Rules
 
@@ -972,7 +981,7 @@ against updating itself, and refused once it is no longer the pinned version, wh
 KYR-13, 2026-12-09: on macOS's runner a fresh 160.0 updated itself during a run, and kyoten's Windows machine's had
 become 161.0.1); and Edge and Chrome as installed are left out (`KAMA_BROWSERS_INSTALLED=0`), since they run on a real GPU, which a hosted runner has none of. On Linux the
 gate runs under Xvfb, so a window opens. On macOS the cases that drive a window by its system's own messages skip, each
-saying so, until WIN-12, and on Windows a native run that skips one fails. Every failure is a FAIL line (`must`, `logged`,
+saying so, until WIN-12, and on Windows and Linux a native run that skips one fails. Every failure is a FAIL line (`must`, `logged`,
 `buildFailed`), and each is an annotation carrying the output after it (`.github/annotate.awk`, kyoten's). A line is
 looked for in a log by reading the file itself (`hasLine`), never through a pipe into `grep -q`: that stops at its first
 match and cuts the writer off, which `pipefail` read as a failure on macOS's runner once a log outgrew the pipe (its

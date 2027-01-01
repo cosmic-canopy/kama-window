@@ -104,6 +104,36 @@ int32_t windowtests_post_text(void *hwnd, int32_t value) {
     return w == NULL ? -1 : windowtests_ring_post_text(w, value);
 }
 
+#else
+#if !defined(__linux__)
+int32_t windowtests_is_window(void *hwnd) { (void)hwnd; return -1; }
+int32_t windowtests_is_visible(void *hwnd) { (void)hwnd; return -1; }
+int32_t windowtests_system(void) { return 0; }
+int32_t windowtests_is_foreground(void *hwnd) { (void)hwnd; return -1; }
+int32_t windowtests_focus_on_show(void *hwnd) { (void)hwnd; return -1; }
+int32_t windowtests_asks_no_focus(void *hwnd) { (void)hwnd; return -1; }
+int32_t windowtests_manage(int32_t on) { (void)on; return -1; }
+int32_t windowtests_managed_asked(void) { return -1; }
+#ifdef __EMSCRIPTEN__
+void windowtests_shown_next(int32_t shown) { (void)shown; }
+#endif
+int32_t windowtests_send_key(void *hwnd, int32_t vk, int32_t up) { (void)hwnd; (void)vk; (void)up; return -1; }
+int32_t windowtests_send_focus(void *hwnd, int32_t focused) { (void)hwnd; (void)focused; return -1; }
+int32_t windowtests_resize(void *hwnd, int32_t width, int32_t height) { (void)hwnd; (void)width; (void)height; return -1; }
+int32_t windowtests_send_char(void *hwnd, int32_t codepoint) { (void)hwnd; (void)codepoint; return -1; }
+int32_t windowtests_send_mouse_move(void *hwnd, int32_t x, int32_t y) { (void)hwnd; (void)x; (void)y; return -1; }
+int32_t windowtests_send_mouse_leave(void *hwnd) { (void)hwnd; return -1; }
+int32_t windowtests_send_wheel(void *hwnd, int32_t delta) { (void)hwnd; (void)delta; return -1; }
+int32_t windowtests_send_close(void *hwnd) { (void)hwnd; return -1; }
+int32_t windowtests_send_unichar(void *hwnd, uint32_t codepoint) { (void)hwnd; (void)codepoint; return -1; }
+int32_t windowtests_unichar_ring(void *hwnd, uint32_t codepoint, int32_t *first) {
+    (void)hwnd; (void)codepoint; *first = 0; return -1;
+}
+int32_t windowtests_post_text(void *hwnd, int32_t value) { (void)hwnd; (void)value; return -1; }
+#endif
+#endif
+
+#if defined(_WIN32) || defined(__linux__)
 // SDL's virtual pads, each held open here so its state can be set.
 #include <SDL3/SDL.h>
 #define VIRTUAL_PADS 8
@@ -231,32 +261,6 @@ void windowtests_virtual_detach(uint32_t id) {
     }
 }
 #else
-#if !defined(__linux__)
-int32_t windowtests_is_window(void *hwnd) { (void)hwnd; return -1; }
-int32_t windowtests_is_visible(void *hwnd) { (void)hwnd; return -1; }
-int32_t windowtests_system(void) { return 0; }
-int32_t windowtests_is_foreground(void *hwnd) { (void)hwnd; return -1; }
-int32_t windowtests_focus_on_show(void *hwnd) { (void)hwnd; return -1; }
-int32_t windowtests_asks_no_focus(void *hwnd) { (void)hwnd; return -1; }
-int32_t windowtests_manage(int32_t on) { (void)on; return -1; }
-int32_t windowtests_managed_asked(void) { return -1; }
-#ifdef __EMSCRIPTEN__
-void windowtests_shown_next(int32_t shown) { (void)shown; }
-#endif
-int32_t windowtests_send_key(void *hwnd, int32_t vk, int32_t up) { (void)hwnd; (void)vk; (void)up; return -1; }
-int32_t windowtests_send_focus(void *hwnd, int32_t focused) { (void)hwnd; (void)focused; return -1; }
-int32_t windowtests_resize(void *hwnd, int32_t width, int32_t height) { (void)hwnd; (void)width; (void)height; return -1; }
-int32_t windowtests_send_char(void *hwnd, int32_t codepoint) { (void)hwnd; (void)codepoint; return -1; }
-int32_t windowtests_send_mouse_move(void *hwnd, int32_t x, int32_t y) { (void)hwnd; (void)x; (void)y; return -1; }
-int32_t windowtests_send_mouse_leave(void *hwnd) { (void)hwnd; return -1; }
-int32_t windowtests_send_wheel(void *hwnd, int32_t delta) { (void)hwnd; (void)delta; return -1; }
-int32_t windowtests_send_close(void *hwnd) { (void)hwnd; return -1; }
-int32_t windowtests_send_unichar(void *hwnd, uint32_t codepoint) { (void)hwnd; (void)codepoint; return -1; }
-int32_t windowtests_unichar_ring(void *hwnd, uint32_t codepoint, int32_t *first) {
-    (void)hwnd; (void)codepoint; *first = 0; return -1;
-}
-int32_t windowtests_post_text(void *hwnd, int32_t value) { (void)hwnd; (void)value; return -1; }
-#endif
 uint32_t windowtests_virtual_pad(const char *name, int32_t trigger_motors) { (void)name; (void)trigger_motors; return 0; }
 int32_t windowtests_virtual_button(uint32_t id, int32_t button, int32_t down) { (void)id; (void)button; (void)down; return 0; }
 int32_t windowtests_virtual_axis(uint32_t id, int32_t axis, int32_t value) { (void)id; (void)axis; (void)value; return 0; }

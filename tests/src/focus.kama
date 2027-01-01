@@ -126,6 +126,8 @@ unsafe fn bool focusCases(ref Tally t) {
         if (had != 1) { late = "by then it had asked for nothing (${had})"; }
         t.verdict(name: "a window opened with focused false has asked for no focus by the time it is shown", why: late);
         windowtests_manage(on: 0);
+    } else if (managing == 0) {
+        println(s: "skip what a window has asked by the time it is shown: a window manager is running, and is told instead");
     }
     match (give third) {
         case Ok(value: w): {

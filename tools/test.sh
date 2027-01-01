@@ -202,19 +202,19 @@ ranEvery() {
     fi
 }
 
-# On Windows a native run skips nothing: each case that drives a window by a Win32 message, or reads SDL's virtual pad,
-# skips off Windows alone (WIN-12), saying so, so one skipped here never ran. KAMA_WINDOW_NO_DISPLAY's skips are a
-# runner's choice.
-win32Ran() {
-    local log="$1" leg="$2" skipped
-    case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) ;; *) return 0 ;; esac
-    skipped="$(tr -d '\r' < "$log" | grep '^skip ' | grep -v 'KAMA_WINDOW_NO_DISPLAY' || true)"
+# On Windows and Linux a native run skips nothing: each case that drives a window by the system's own events, or reads
+# SDL's virtual pad, skips on macOS alone (WIN-12), saying so, so one skipped here never ran. KAMA_WINDOW_NO_DISPLAY's
+# skips are a runner's choice, and under a desktop's own window manager the tests cannot be one.
+systemRan() {
+    local log="$1" leg="$2" host skipped
+    case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) host=Windows ;; Linux) host=Linux ;; *) return 0 ;; esac
+    skipped="$(tr -d '\r' < "$log" | grep '^skip ' | grep -v -e 'KAMA_WINDOW_NO_DISPLAY' -e 'a window manager is running' || true)"
     if [ -n "$skipped" ]; then
-        echo "FAIL $leg skipped a case on Windows, where only another system's skip:"
+        echo "FAIL $leg skipped a case on $host, where only another system's skip:"
         echo "$skipped"
         failed=1
     else
-        echo "ok   $leg skipped nothing on Windows"
+        echo "ok   $leg skipped nothing on $host"
     fi
 }
 
@@ -236,19 +236,21 @@ gateCase "a failed build shows its log's end, then is named, and the gate goes o
     $'line 1\nline 2\nline 3\n'"FAIL the crafted program did not build: its log is tests/out/crafted-build.log"$'\n'"failed=1" \
     "$(failed=0; buildFailed "the crafted program" tests/out/crafted-build.log; echo "failed=$failed")"
 printf 'ok   a\nskip a case (KAMA_WINDOW_NO_DISPLAY is set)\r\n' > tests/out/crafted-skips.log
-case "$(uname -s)" in
-    MINGW*|MSYS*|CYGWIN*)
-        gateCase "on Windows, a native run whose only skips are KAMA_WINDOW_NO_DISPLAY's ran every case" \
-            "ok   crafted skipped nothing on Windows"$'\n'"failed=0" \
-            "$(failed=0; win32Ran tests/out/crafted-skips.log crafted; echo "failed=$failed")"
-        printf 'skip the focus cases: only Win32 answers them\r\n' >> tests/out/crafted-skips.log
-        gateCase "on Windows, a native run that skips a case for another system fails, naming it" \
-            "FAIL crafted skipped a case on Windows, where only another system's skip:"$'\n'"skip the focus cases: only Win32 answers them"$'\n'"failed=1" \
-            "$(failed=0; win32Ran tests/out/crafted-skips.log crafted; echo "failed=$failed")" ;;
+printf 'skip what was asked: a window manager is running, and is told instead\r\n' >> tests/out/crafted-skips.log
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) host=Windows ;; Linux) host=Linux ;; *) host="" ;; esac
+case "$host" in
+    ?*)
+        gateCase "on $host, a native run whose only skips are the runner's choice or its desktop's ran every case" \
+            "ok   crafted skipped nothing on $host"$'\n'"failed=0" \
+            "$(failed=0; systemRan tests/out/crafted-skips.log crafted; echo "failed=$failed")"
+        printf 'skip the focus cases: another system answers them\r\n' >> tests/out/crafted-skips.log
+        gateCase "on $host, a native run that skips a case for another system fails, naming it" \
+            "FAIL crafted skipped a case on $host, where only another system's skip:"$'\n'"skip the focus cases: another system answers them"$'\n'"failed=1" \
+            "$(failed=0; systemRan tests/out/crafted-skips.log crafted; echo "failed=$failed")" ;;
     *)
-        printf 'skip the focus cases: only Win32 answers them\n' >> tests/out/crafted-skips.log
-        gateCase "off Windows, a skip for Win32 is the platform's" "failed=0" \
-            "$(failed=0; win32Ran tests/out/crafted-skips.log crafted; echo "failed=$failed")" ;;
+        printf 'skip the focus cases: another system answers them\n' >> tests/out/crafted-skips.log
+        gateCase "on macOS, a skip for another system is the platform's" "failed=0" \
+            "$(failed=0; systemRan tests/out/crafted-skips.log crafted; echo "failed=$failed")" ;;
 esac
 # A log far past any pipe's size, its build line first, as a run's is: read through a pipe, `grep -q` cut the writer
 # off and pipefail failed the line found (macOS's runner).
@@ -375,7 +377,7 @@ for mode in debug release; do
     if "$KAMA" build tests/kama.json $flag -o "$out" > "tests/out/build-$mode.log" 2>&1; then
         logged "native, $mode" "tests/out/native-$mode.log" "$out"
         builtAs "tests/out/native-$mode.log" "$mode" "native, $mode"
-        win32Ran "tests/out/native-$mode.log" "native, $mode"
+        systemRan "tests/out/native-$mode.log" "native, $mode"
     else
         buildFailed "the tests program, native, $mode," "tests/out/build-$mode.log"
     fi

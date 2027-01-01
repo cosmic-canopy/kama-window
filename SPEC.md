@@ -9,7 +9,7 @@ by kama since 2026-12-11), on the web the page's canvas, and a headless window o
 GPU surface holds its window; on Linux the same, on X11. On macOS a system window opens and gives its events, with no
 native handles yet (WIN-12). The mouse, touch and a pen are one stream of pointer events, as the W3C's Pointer Events
 are. The window keeps what is held, and releases it on a focus change. Gamepads (2026-11-12): the browser's Gamepad API
-on the web, SDL3 natively on Windows, as events and state, with rumble, the mapping database and a raw view.
+on the web, SDL3 natively on Windows and Linux, as events and state, with rumble, the mapping database and a raw view.
 
 ## Using it
 
@@ -26,11 +26,15 @@ Cocoa, IOKit, QuartzCore and CoreFoundation. GLFW's defines (`_GLFW_WIN32`, `UNI
 never a consumer's: each source compiles through a unit of its own in `third_party/glfw-config/<backend>/` that
 defines them and includes it.
 
-Natively on Windows the package also compiles SDL 3.4.18's gamepad subsystem, vendored in `third_party/` with
-SDL_GameControllerDB's Windows lines and Microsoft's GameInput header (`tools/vendor-sdl.sh`, `third_party/VENDORED.md`:
-zlib, zlib and MIT), and links C++'s runtime for SDL's GameInput layer; none of it reaches a web build. A program that
-wants GameInput on a machine without Microsoft's runtime installs Microsoft's redistributable itself, under Microsoft's
-license; without it, pads are read through XInput.
+Natively on Windows and Linux the package also compiles SDL 3.4.18's gamepad subsystem, vendored in `third_party/` with
+SDL_GameControllerDB's lines for each (`tools/vendor-sdl.sh`, `third_party/VENDORED.md`: zlib both); none of it reaches a
+web build.
+- **On Windows** it takes Microsoft's GameInput header too (MIT), and links C++'s runtime for SDL's GameInput layer. A
+  program that wants GameInput on a machine without Microsoft's runtime installs Microsoft's redistributable itself,
+  under Microsoft's license; without it, pads are read through XInput.
+- **On Linux** a build needs no package for it, and links nothing: SDL opens `libudev.so.1` as the program runs. What its
+  sources need of `<libudev.h>` is the package's own (`csrc/udev/`), which gives way to the system's where it is
+  installed, since a package's include folders reach its program's C.
 
 ## Invariants
 
@@ -322,11 +326,15 @@ A window's system handles, holding its native record. It is a resource, and `Cop
   - **No `CloseRequested`:** a page's close never waits for the program. Its visibility is `std::app`'s `Suspended`.
   - **A wheel's unit is the browser's** (`Pixels` in Chromium; `Lines` where a browser says lines), and a page's worth
     is the canvas's height in pixels.
-- **Pads, natively: SDL3, on Windows so far** (Linux and macOS with WIN-12). Its gamepad subsystem runs alone beside
-  GLFW's windows, starting with the first system window and stopping with the last. On Windows it reads GameInput where
-  Microsoft's runtime (1.1 or newer) is installed and XInput where it is not; while GameInput is usable XInput is off,
-  since SDL 3.4 with both adds a replugged pad twice (the stopgap, WIN-23). A pad reports in the background; the
+- **Pads, natively: SDL3, on Windows and Linux** (macOS with WIN-12). Its gamepad subsystem runs alone beside GLFW's
+  windows, starting with the first system window and stopping with the last. A pad reports in the background; the
   window's rule decides what it reads. SDL never takes the program's Ctrl+C.
+  - **Windows:** GameInput where Microsoft's runtime (1.1 or newer) is installed and XInput where it is not; while
+    GameInput is usable XInput is off, since SDL 3.4 with both adds a replugged pad twice (the stopgap, WIN-23).
+  - **Linux:** the kernel's input events (`/dev/input/event*`), and `/dev/hidraw*` for the pads SDL has a driver of its own
+    for. Pads are found through udev, or by watching `/dev/input` where there is no udev library. What the user may not
+    open is no pad: a desktop's login gives its user the pads, and a service or a container may have none. `PadInfo.id`
+    is the device's path, which another pad may take once it is gone.
 - **Pads on the web: the Gamepad API.** A browser lists no pad until the user presses one with the page focused. A
   slot is the pad's browser index. A pad's `id` is its name, its vendor and product read from it where Chromium or
   Firefox writes them, with no serial, no device id and no hats. Chromium gives no pad input while the page is unfocused
