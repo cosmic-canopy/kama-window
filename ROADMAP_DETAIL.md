@@ -127,5 +127,9 @@ on Win32 alone. This row:
   headers to build. The vendored GLFW builds X11 alone until then, so a Wayland desktop opens the window through
   XWayland (the owner, 2026-12-11: X11 first, as friendly-fire-department builds it);
 - answers X11's, Wayland's and Cocoa's handles through GLFW's native access;
+- reads gamepads on each through SDL3, vendored on Windows alone so far (SPEC § Gamepads);
 - runs `tests/` on each, the Steam Deck among them;
 - holds each in the gate where a machine can run it.
+
+Each machine takes its own platform, its claim naming its half (the owner, 2027-01-01: "we do linux here and mac does
+mac"): the Linux box Linux, X11 first and then Wayland, and the Mac macOS.
