@@ -918,6 +918,28 @@ handles beyond Win32 and X11 (Wayland, Cocoa), and GLFW's Wayland backend. kama 
      none: a mutation that asked after the window was shown passed every other case. They are told as it asks to be shown,
      read what it has said, and then show it. A server with a window manager refuses them, and its own shows the fault.
 
+14. **Decided and built on 2027-01-01: pads on Linux, through the same SDL (WIN-12's Linux half, its second part)** (kama
+   0.9.1523, the Linux box).
+   - **The package carries udev's header** (the owner, 2027-01-01, if it "is the production answer"), and it is:
+     - SDL without `<libudev.h>` still builds, and leaves out hidraw, its drivers for a DualSense, a DualShock 4 and a
+       Switch Pro pad, without saying so. Asking each program's machine for `libudev-dev`, which GLFW's X11 headers set a
+       precedent for, would make that loss depend on a package.
+     - SDL opens `libudev.so.1` as the program runs and declares each function it calls, so its sources need the header
+       for five types' names and one loop. Godot carries `libudev.h` in its own tree for the same SDL
+       (`thirdparty/linuxbsd_headers/udev`).
+     - `csrc/udev/libudev.h` is ours, written from what SDL uses. Where the system has its own, ours reads that one: a
+       package's include folders reach its program's C too, and a program that calls udev itself would otherwise get five
+       names and no functions. Both ways are compiled, all 232 sources, with Ubuntu's `libudev-dev` and without.
+   - **Each system's half of the vendoring is written on that system,** and no run touches another's: its configuration,
+     its list of files (`third_party/sdl-config/<system>/files.txt`) and its entries in kama.json. The sources two systems
+     share are listed once for each, since a gate is an "and" of facts. The Linux run left Windows' 237 sources, its
+     configuration and its database as they were. The gate fails when the halves are two releases' (`tools/test.sh`).
+   - **The configuration is for an older C library than this machine's.** SDL's CMake found `strlcpy`, `strlcat`,
+     `wcslcpy` and `wcslcat`, which glibc has since 2.38, and with them the sources do not compile on Debian 12 (2.36, its
+     headers tried here). Each is answered no, so SDL uses its own, and the script fails if one is found again.
+   - **Three pads' lines are mended:** SDL skips a mapping whose platform no comma ends, as SDL_GameControllerDB writes
+     two of 8BitDo's pads and one of Vivo's for Linux, so the script adds the comma.
+
 ## Rules
 
 - **Never edit `../kama` from here.** A compiler or std gap goes in [KAMA_GAPS.md](KAMA_GAPS.md), with a minimal repro

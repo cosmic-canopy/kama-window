@@ -813,7 +813,7 @@ static SDL_Gamepad *g_sdl_pads[WINSEAM_PADS];
 static SDL_Joystick *g_sdl_raw[WINSEAM_PADS];
 static SDL_JoystickID g_sdl_ids[WINSEAM_PADS];
 
-// SDL_GameControllerDB's Windows lines (third_party/sdl-db/gamecontrollerdb.c, written by tools/vendor-sdl.sh).
+// SDL_GameControllerDB's lines for this system (third_party/sdl-db/gamecontrollerdb_<system>.c, by tools/vendor-sdl.sh).
 extern const char winseam_gamecontrollerdb[];
 extern const size_t winseam_gamecontrollerdb_size;
 

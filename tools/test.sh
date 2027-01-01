@@ -302,16 +302,33 @@ must "kama check tests/kama.json" "$KAMA" check tests/kama.json
 # The vendored SDL builds from its own tree (tools/vendor-sdl.sh): every header its sources reach under SDL3/ is one in
 # third_party/, never a system SDL's. A machine with msys2's sdl3 package found SDL_revision.h there, which SDL's CMake
 # writes into its build folder, and CI's Windows runner, with none, built nothing on the package natively. The compiler
-# looks where kama's build does: `-iquote` each source's folder, `-I` each of kama.json's cincludes.
+# looks where kama's build does: `-iquote` each source's folder, `-I` each of kama.json's cincludes. Each system reads
+# its own half, and the halves are one SDL's, whichever system the script ran on last.
 step "the vendored SDL needs no system SDL"
+sdl_releases="$(for d in third_party/sdl-config/*/; do
+    echo "$(grep -oE '"SDL-release-[^" ]+"' "${d}SDL3/SDL_revision.h" 2> /dev/null || echo none) $d"; done)"
+if [ "$(cut -d' ' -f1 <<< "$sdl_releases" | sort -u | grep -c .)" = 1 ]; then
+    echo "ok   the vendored SDL is one release on all $(grep -c . <<< "$sdl_releases") systems: ${sdl_releases%% *}"
+else
+    echo "$sdl_releases"
+    echo "FAIL the vendored SDL is not one release, above: run tools/vendor-sdl.sh on each system"
+    failed=1
+fi
 case "$(uname -s)" in
-    MINGW*|MSYS*|CYGWIN*)
+    MINGW*|MSYS*|CYGWIN*) sdl_os=OS_WINDOWS ;;
+    Linux) sdl_os=OS_LINUX ;;
+    *) sdl_os="" ;;
+esac
+case "$sdl_os" in
+    ?*)
         sdl_c=() sdl_cxx=() sdl_flags=()
         while IFS= read -r f; do
             case "$f" in *.cpp) sdl_cxx+=("$f") ;; *) sdl_c+=("$f") ;; esac
-        done < <(grep -oE '"third_party/sdl/src/[^"]+\.(c|cpp)"' kama.json | tr -d '"')
+        done < <(grep -F "\"$sdl_os\"" kama.json | grep -oE '"third_party/sdl/src/[^"]+\.(c|cpp)"' | tr -d '"')
         for d in $(printf '%s\n' "${sdl_c[@]}" "${sdl_cxx[@]}" | xargs -n1 dirname | sort -u); do sdl_flags+=(-iquote "$d"); done
+        # Every build's folders and this system's, in their order.
         while IFS= read -r d; do sdl_flags+=(-I "$d"); done < <(sed -n '/^  "cincludes": \[$/,/^  \],$/p' kama.json \
+            | awk -v os="\"$sdl_os\"" '!/"OS_/ || index($0, os)' \
             | sed -E -n 's/^ *(\{ *"path": *)?"([^"]+)".*/\2/p' | grep -v '^cincludes$')
         # Each batch of sources writes its own list, so batches run at once never interleave theirs; the folders are a
         # response file, one a line, which each batch reads.
@@ -322,7 +339,7 @@ case "$(uname -s)" in
         printf '%s\n' "${sdl_c[@]}" | xargs -P 8 -n 16 sh -c \
             'clang -std=gnu11 -M @tests/out/sdl-deps/folders.rsp "$@" > "$(mktemp tests/out/sdl-deps/c.XXXXXX)"' sh \
             2> tests/out/sdl-deps.log || sdl_ok=0
-        printf '%s\n' "${sdl_cxx[@]}" | xargs -P 8 -n 16 sh -c \
+        [ "${#sdl_cxx[@]}" = 0 ] || printf '%s\n' "${sdl_cxx[@]}" | xargs -P 8 -n 16 sh -c \
             'clang++ -std=gnu++17 -M @tests/out/sdl-deps/folders.rsp "$@" > "$(mktemp tests/out/sdl-deps/cxx.XXXXXX)"' sh \
             2>> tests/out/sdl-deps.log || sdl_ok=0
         # An empty list, every source refused, is the failure below, never the gate stopping here under pipefail.
@@ -341,7 +358,7 @@ case "$(uname -s)" in
             echo "ok   the vendored SDL: ${#sdl_c[@]} C and ${#sdl_cxx[@]} C++ sources reach $(grep -c . <<< "$sdl_reached") files, each SDL3/ header in third_party/"
         fi
         ;;
-    *) echo "skip the vendored SDL: it is built on Windows alone, until WIN-12" ;;
+    *) echo "skip the vendored SDL: it is built on Windows and Linux, until WIN-12's macOS half" ;;
 esac
 
 # The vendored GLFW is the only GLFW (WIN-14, tools/vendor-glfw.sh): no manifest names a GLFW library or a system's, and
