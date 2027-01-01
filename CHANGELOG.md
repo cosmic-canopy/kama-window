@@ -5,6 +5,12 @@ package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **It needs kama 0.9.1523 or later,** for kama's `const` rules (its KR-532): `UnsafeConstPtr<T>` is spelled
+  `UnsafePtr<const T>` there, and no compiler reads both spellings. The types are the ones they were, so a program
+  that names none of them changes nothing but its compiler.
+
 ## [0.1.0] — 2026-12-12
 
 The first version, which needs kama 0.9.1126 or later. What it is is [SPEC.md](SPEC.md); each entry below is a piece as

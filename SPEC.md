@@ -4,7 +4,7 @@ What this package **is**, written after each piece lands. Never speculative: wha
 tested. What comes next is [ROADMAP.md](ROADMAP.md), why the package departs from kama's design is
 [AGENTS.window.md](AGENTS.window.md), and its history is the git log and [CHANGELOG.md](CHANGELOG.md).
 
-**Where it stands** (0.1.0, kama 0.9.1126): a system window natively on Windows (GLFW 3.5.1, vendored and built
+**Where it stands** (0.1.1, kama 0.9.1523): a system window natively on Windows (GLFW 3.5.1, vendored and built
 by kama since 2026-12-11), on the web the page's canvas, and a headless window on every target, each with a counted native record, so a
 GPU surface holds its window. On macOS and Linux (X11) a system window opens and gives its events, with no native
 handles yet (WIN-12). The mouse, touch and a pen are one stream of pointer events, as the W3C's Pointer Events
