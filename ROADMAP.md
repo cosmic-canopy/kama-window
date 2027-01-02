@@ -40,6 +40,6 @@ a page can do with a canvas, a program can do with a window on every platform.
 | WIN-9 | **Several windows natively, tested**: each window's events in its own queue | [detail](ROADMAP_DETAIL.md#several-windows) |
 | WIN-10 | **File drop** | [detail](ROADMAP_DETAIL.md#file-drop) |
 | WIN-11 | **Touch and pen natively**, where GLFW gives only a mouse | [detail](ROADMAP_DETAIL.md#native-pointers) |
-| WIN-12 | *Claimed: Linux box, 2027-01-01, its Linux half.* **Linux and macOS**: X11, Wayland and Cocoa handles, and gamepads, run and tested there and on the Steam Deck | [detail](ROADMAP_DETAIL.md#desktop-platforms) |
+| WIN-12 | *Claimed: Linux box, 2027-01-01, its Linux half; Mac, 2027-01-01, its macOS half.* **Linux and macOS**: X11, Wayland and Cocoa handles, and gamepads, run and tested there and on the Steam Deck | [detail](ROADMAP_DETAIL.md#desktop-platforms) |
 | WIN-13 | **Android**: the window from `std::app`'s `SurfaceReady` to `SurfaceLost`, its input, and focus from the lifecycle | [AGENTS.window.md, item 7](AGENTS.window.md#where-this-departs-from-kamas-design-s8-input) |
 | WIN-19 | **Every pointer sample**, for a drawing program: coalesced and predicted events, and high-rate input natively | [detail](ROADMAP_DETAIL.md#pointer-samples) |
