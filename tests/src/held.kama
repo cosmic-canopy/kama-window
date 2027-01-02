@@ -334,10 +334,10 @@ unsafe fn void heldSystem(ref Tally t) {
     string skip = envOr(name: "KAMA_WINDOW_NO_DISPLAY", dflt: "");
     if (!skip.isEmpty()) { println(s: "skip the held keys on a system window (KAMA_WINDOW_NO_DISPLAY is set)"); return; }
     int32 system = windowtests_system();
-    if (system == 0) { println(s: "skip the held keys on a system window: no system here answers them yet (WIN-12)"); return; }
-    // A key press alone types on X11, where GLFW reads its text; on Windows the text is a message of its own, not sent here.
+    // A key press alone types on X11 and macOS, where GLFW reads its text; on Windows the text is a message of its own, not
+    // sent here.
     string pressed = "KeyDown 26 0 false";
-    if (system == 2) { pressed = "KeyDown 26 0 false; Text 119"; }
+    if (system != 1) { pressed = "KeyDown 26 0 false; Text 119"; }
     windowtests_shown_next(shown: 0);
     Result<Window, WindowError> opened = Window.openWith(title: "@kama/window held", width: 120, height: 80,
                                                          options: quietly());

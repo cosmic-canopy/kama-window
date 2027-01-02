@@ -22,8 +22,8 @@ import {
 export { scalarSystem, webScalarCases };
 
 extern "hooks.h";
-extern fn int32 windowtests_system();
 extern fn void windowtests_shown_next(int32 shown);
+extern fn int32 windowtests_send_mixed(UnsafePtr hwnd);
 extern fn int32 windowtests_send_unichar(UnsafePtr hwnd, uint32 codepoint);
 extern fn int32 windowtests_unichar_ring(UnsafePtr hwnd, uint32 codepoint, UnsafePtr<int32> first);
 extern fn int32 windowtests_post_text(UnsafePtr hwnd, int32 value);
@@ -51,7 +51,6 @@ unsafe fn void scalarSystem(ref Tally t) { }
 unsafe fn void scalarSystem(ref Tally t) {
     string skip = envOr(name: "KAMA_WINDOW_NO_DISPLAY", dflt: "");
     if (!skip.isEmpty()) { println(s: "skip the scalar values on a system window (KAMA_WINDOW_NO_DISPLAY is set)"); return; }
-    if (windowtests_system() == 0) { println(s: "skip the scalar values on a system window: no system here sends them yet (WIN-12)"); return; }
     windowtests_shown_next(shown: 0);
     Result<Window, WindowError> opened = Window.openWith(title: "@kama/window scalar values", width: 120, height: 80,
                                                          options: quietly());
@@ -91,6 +90,12 @@ unsafe fn void scalarSystem(ref Tally t) {
     windowtests_send_unichar(hwnd: hwnd, codepoint: 128512);
     w.pump();
     expectDrained(t: t, w: w, name: "a scalar value past the Basic Multilingual Plane from an input method types", want: "Text 128512");
+
+    if (windowtests_send_mixed(hwnd: hwnd) == 1) {
+        w.pump();
+        expectDrained(t: t, w: w, name: "on macOS, what an input method commits at once types every whole character around half a pair",
+                      want: "Text 97; Text 98; Text 128512; Text 99");
+    }
 
     windowtests_post_text(hwnd: hwnd, value: 55296);
     windowtests_post_text(hwnd: hwnd, value: 1114112);

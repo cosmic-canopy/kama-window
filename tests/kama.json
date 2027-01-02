@@ -14,7 +14,9 @@
   "csources": [
     "csrc/hooks.c",
     { "path": "csrc/hooks_x11.c", "compileFor": ["OS_LINUX"] },
-    { "path": "csrc/hooks_internal.c", "compileFor": ["OS_LINUX"] }
+    { "path": "csrc/hooks_internal.c", "compileFor": ["OS_LINUX"] },
+    { "path": "csrc/hooks_cocoa.m", "compileFor": ["OS_MACOS"] },
+    { "path": "csrc/hooks_internal.c", "compileFor": ["OS_MACOS"] }
   ],
   "link": [{ "name": "X11", "compileFor": ["OS_LINUX"] }],
   "dependencies": {

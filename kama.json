@@ -31,6 +31,7 @@
   "csources": [
     "csrc/winseam.c",
     { "path": "csrc/winseam_gameinput.cpp", "compileFor": ["OS_WINDOWS"] },
+    { "path": "csrc/winseam_cocoa.m", "compileFor": ["OS_MACOS"] },
     { "path": "third_party/glfw-config/win32/context.c", "compileFor": ["OS_WINDOWS"] },
     { "path": "third_party/glfw-config/win32/init.c", "compileFor": ["OS_WINDOWS"] },
     { "path": "third_party/glfw-config/win32/input.c", "compileFor": ["OS_WINDOWS"] },

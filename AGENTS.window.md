@@ -47,7 +47,7 @@ per source, never in `cflags`, so no machine installs GLFW. `tools/test.sh` pass
 owner, 2026-11-08: "The bar is production grade general solutions"). kama's design is where it started. Each departure
 is recorded here with its reason, and the owner relays them to kama. **Kept** marks the production answer. A
 **stopgap** is fixed before the first publish, and says what replaces it. Not departures but not built yet: native
-handles beyond Win32 and X11 (Wayland, Cocoa), and GLFW's Wayland backend. kama reviewed this list on 2026-11-08 (`../kama-notes-for-kyoten.md`); its points are folded in below.
+handles beyond Win32, X11 and Cocoa (Wayland), and GLFW's Wayland backend. kama reviewed this list on 2026-11-08 (`../kama-notes-for-kyoten.md`); its points are folded in below.
 
 1. **Kept: the ring is C for both kinds of window.** A headless window is the ring with no GLFW window behind it, so one
    queue is tested and a headless test never initialises GLFW (no display needed). GLFW 3.4's null platform was not
@@ -949,6 +949,26 @@ handles beyond Win32 and X11 (Wayland, Cocoa), and GLFW's Wayland backend. kama 
      machine: the tests' resize took the first change of size for its own, and failed 5 runs of 15. It now waits until
      the size asked has stayed (`windowtests_resize`): 40 of 40.
 
+15. **Built on 2027-01-02: Cocoa's handle, and the system cases on macOS (WIN-12's macOS half, its first part)** (kama
+   0.9.1523, the Mac).
+   - **The handle is GLFW's own:** kind `Cocoa` and `glfwGetCocoaWindow()`, an `NSWindow*`, with no display. The
+     `CAMetalLayer` a GPU draws into is not the window's to make: whoever makes the surface puts one on the window's view.
+   - **An unfocused window leaves the focus where it is,** measured before any code: with another program at the front, GLFW
+     came up, and a window was made hidden, shown, hidden and shown again, and that program stayed at the front. So
+     nothing is added there, where X11 needed it (item 13).
+   - **A fault found on the way, and fixed: half a surrogate pair stopped the program.** AppKit hands a view the text an
+     input method commits as one string, and GLFW 3.5.1's `insertText:` takes it a character at a time in a loop that never
+     passes one `NSString` cannot encode, its main branch the same that day. The vendored source stays as it was, so the
+     seam stands before it (`csrc/winseam_cocoa.m`): GLFW's view class takes its text through a function that leaves out a
+     surrogate with no other half. Each of the two systems before had the value and not the loop (WIN-27).
+   - **The cases Win32's messages and X11's events drove run on Cocoa too** (`tests/csrc/hooks_cocoa.m`): each is what
+     AppKit would hand the window, its view or its delegate, by a call, on a hidden window. The focus goes to the delegate
+     alone, since a notification posted to the program is read by AppKit too. A key's press types its text and a mouse's
+     leave is an event of its own, as on X11.
+   - **The gate fails a Mac's native run that skips a case,** but for SDL's virtual pad and its mappings.
+   - **Objective-C here compiles with ARC and without,** since a program's `objcflags` reach a package's sources.
+   - **Mutations: 15 of 15 caught,** nine of them as the hang or the crash they bring back.
+
 ## Rules
 
 - **Never edit `../kama` from here.** A compiler or std gap goes in [KAMA_GAPS.md](KAMA_GAPS.md), with a minimal repro
@@ -980,8 +1000,8 @@ with a skip line; unset, a machine runs the browsers it has. There the pinned br
 against updating itself, and refused once it is no longer the pinned version, which a policy cannot undo (kyoten's
 KYR-13, 2026-12-09: on macOS's runner a fresh 160.0 updated itself during a run, and kyoten's Windows machine's had
 become 161.0.1); and Edge and Chrome as installed are left out (`KAMA_BROWSERS_INSTALLED=0`), since they run on a real GPU, which a hosted runner has none of. On Linux the
-gate runs under Xvfb, so a window opens. On macOS the cases that drive a window by its system's own messages skip, each
-saying so, until WIN-12, and on Windows and Linux a native run that skips one fails. Every failure is a FAIL line (`must`, `logged`,
+gate runs under Xvfb, so a window opens. On each, a native run that skips
+a case fails, but for SDL's pads on macOS, which has none yet (WIN-12). Every failure is a FAIL line (`must`, `logged`,
 `buildFailed`), and each is an annotation carrying the output after it (`.github/annotate.awk`, kyoten's). A line is
 looked for in a log by reading the file itself (`hasLine`), never through a pipe into `grep -q`: that stops at its first
 match and cuts the writer off, which `pipefail` read as a failure on macOS's runner once a log outgrew the pipe (its

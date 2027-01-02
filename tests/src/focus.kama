@@ -13,7 +13,6 @@ import {
 export { openOptions, focusCases };
 
 extern "hooks.h";
-extern fn int32 windowtests_system();
 extern fn int32 windowtests_is_visible(UnsafePtr hwnd);
 extern fn int32 windowtests_is_foreground(UnsafePtr hwnd);
 extern fn int32 windowtests_focus_on_show(UnsafePtr hwnd);
@@ -62,7 +61,6 @@ fn string asked(int32 got, int32 want) {
 unsafe fn bool focusCases(ref Tally t) {
     string skip = envOr(name: "KAMA_WINDOW_NO_DISPLAY", dflt: "");
     if (!skip.isEmpty()) { println(s: "skip the focus cases (KAMA_WINDOW_NO_DISPLAY is set)"); return true; }
-    if (windowtests_system() == 0) { println(s: "skip the focus cases: no system here answers them yet (WIN-12)"); return true; }
 
     // Hidden, until `windowtests_shown_next(1)`.
     windowtests_shown_next(shown: 0);

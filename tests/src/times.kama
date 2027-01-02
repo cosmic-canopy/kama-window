@@ -376,7 +376,6 @@ unsafe fn void timeSystem(ref Tally t) {
     string skip = envOr(name: "KAMA_WINDOW_NO_DISPLAY", dflt: "");
     if (!skip.isEmpty()) { println(s: "skip the times on a system window (KAMA_WINDOW_NO_DISPLAY is set)"); return; }
     int32 system = windowtests_system();
-    if (system == 0) { println(s: "skip the times on a system window: no system here answers them yet (WIN-12)"); return; }
     windowtests_shown_next(shown: 0);
     Result<Window, WindowError> opened = Window.openWith(title: "@kama/window times", width: 120, height: 80,
                                                          options: quietly());
@@ -405,8 +404,8 @@ unsafe fn void timeSystem(ref Tally t) {
     w.pump();
     expectWithin(t: t, w: w, name: "a system window's key down is at the moment its callback ran",
                  want: "KeyDown 26 0 false", from: before, to: sent, seen: seen);
-    // X11's key press types its text with it.
-    if (system == 2) {
+    // X11's key press and macOS' type their text with it.
+    if (system != 1) {
         expectWithin(t: t, w: w, name: "and the text it types, in the same moment", want: "Text 119", from: before, to: sent,
                      seen: seen);
     }
@@ -419,7 +418,7 @@ unsafe fn void timeSystem(ref Tally t) {
     w.pump();
     expectWithin(t: t, w: w, name: "a held key's down", want: "KeyDown 26 0 false", from: sentUp, to: held, seen: seen);
     Instant down = seen;
-    if (system == 2) {
+    if (system != 1) {
         expectWithin(t: t, w: w, name: "and its text", want: "Text 119", from: sentUp, to: held, seen: seen);
     }
     expectWithin(t: t, w: w, name: "a system focus loss releases the key at the Focus's moment", want: "KeyUp 26 0",
@@ -475,7 +474,7 @@ unsafe fn void timeSystem(ref Tally t) {
     expectAllWithin(t: t, w: w, name: "a typed character's Text is at the moment its callback ran", want: "Text 113",
                     from: charFrom, to: charTo);
     // On Windows the move starts GLFW's tracking of the mouse, and Windows posts the leave at once, since the cursor is
-    // not over a hidden window: that one is taken in the pump, at the pump's moment. X11 sends one as any other event.
+    // not over a hidden window: that one is taken in the pump, at the pump's moment. X11 and macOS send one as any other event.
     Instant moveFrom = monotonicNow();
     windowtests_send_mouse_move(hwnd: hwnd, x: 10, y: 20);
     Instant moveTo = monotonicNow();
@@ -485,7 +484,7 @@ unsafe fn void timeSystem(ref Tally t) {
                  from: moveFrom, to: moveTo, seen: seen);
     expectWithin(t: t, w: w, name: "and its move", want: "PointerMove mouse1 10 20 0 0 [0]", from: moveFrom, to: moveTo,
                  seen: seen);
-    if (system == 2) {
+    if (system != 1) {
         Instant leaveFrom = monotonicNow();
         windowtests_send_mouse_leave(hwnd: hwnd);
         Instant leaveTo = monotonicNow();

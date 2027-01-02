@@ -6,8 +6,7 @@ tested. What comes next is [ROADMAP.md](ROADMAP.md), why the package departs fro
 
 **Where it stands** (0.1.1, kama 0.9.1523): a system window natively on Windows (GLFW 3.5.1, vendored and built
 by kama since 2026-12-11), on the web the page's canvas, and a headless window on every target, each with a counted native record, so a
-GPU surface holds its window; on Linux the same, on X11. On macOS a system window opens and gives its events, with no
-native handles yet (WIN-12). The mouse, touch and a pen are one stream of pointer events, as the W3C's Pointer Events
+GPU surface holds its window; on Linux the same, on X11, and on macOS, on Cocoa. The mouse, touch and a pen are one stream of pointer events, as the W3C's Pointer Events
 are. The window keeps what is held, and releases it on a focus change. Gamepads (2026-11-12): the browser's Gamepad API
 on the web, SDL3 natively on Windows and Linux, as events and state, with rumble, the mapping database and a raw view.
 
@@ -116,7 +115,8 @@ web build.
   - `focused`, true by default: the window takes the keyboard focus as it opens, as a game should at launch. False
     leaves the focus where it is, as a tool's or a test's window should; natively both of GLFW's focus hints are set
     from it on every open, so one open's choice never leaks into the next. On X11 the focus is the window manager's to
-    give, so an unfocused window also asks it for none before it is shown (`_NET_WM_USER_TIME` at 0). On the web the
+    give, so an unfocused window also asks it for none before it is shown (`_NET_WM_USER_TIME` at 0). On macOS an
+    unfocused window leaves the program that is at the front there. On the web the
     canvas is focused, or left until the user clicks it. Either way opening posts no `Focus`.
   - `sizedByPage`, false by default: on the web the page lays the canvas out, and `width` and `height` go unused.
     Natively, nothing.
@@ -169,7 +169,7 @@ web build.
     switch), `PointerLock(false)` arrives and the mode falls back to `Normal`, so the program asks again.
 - **`nativeHandle() -> NativeWindow`:** what a GPU surface is made from, holding the window's record. A headless
   window answers `NativeKind::None`, and a web window `NativeKind::Canvas`, its `window()` the canvas's selector as a
-  C string. Natively Win32's and X11's handles are answered, and macOS's not yet (WIN-12): `None`.
+  C string. Natively Win32's, X11's and Cocoa's handles are answered.
 - **Dropping a window closes it:** hidden at once, natively, with no more events; on the web its listeners go and the
   canvas is given back as it was found. A `NativeWindow` taken from it, or a
   GPU surface holding one, keeps its system window valid until the last of them is dropped, and reads it as closed.
@@ -288,7 +288,8 @@ system window reads the system's pads once and hands each slot to every open sys
 A window's system handles, holding its native record. It is a resource, and `Copyable`: a copy is another hold.
 - **`kind() -> NativeKind`:** `None`, `Win32`, `X11`, `Wayland`, `Cocoa` or `Canvas`, saying whose handles
   `display()` and `window()` are (the module or display, and the window: an HINSTANCE and an HWND on Win32; Xlib's
-  `Display*` and its `Window` on X11, which is a number and not an address, so it is the pointer's value).
+  `Display*` and its `Window` on X11, which is a number and not an address, so it is the pointer's value; on Cocoa an
+  `NSWindow*`, and no display, which is null).
 - **`isOpen()`:** false once the window's `Window` is dropped. The handles stay valid while the `NativeWindow` lives,
   but nothing should present to the window again.
 - **`framebufferSize() -> Size`:** the window's size in pixels, as `Window.framebufferSize()` gives it, as of the last
@@ -307,7 +308,8 @@ A window's system handles, holding its native record. It is a resource, and `Cop
   unit across, its enter and leave from GLFW's cursor-enter callback.
 - **Text, natively: GLFW's char callback.** GLFW 3.5.1 joins a `WM_CHAR` surrogate pair and drops a lone one, but hands
   `WM_UNICHAR`'s value, which an input method may send, on unchecked; the seam passes no value that is no Unicode
-  scalar value, so such a key types nothing, as on the web.
+  scalar value, so such a key types nothing, as on the web. On macOS GLFW would never return from text that holds a
+  lone surrogate, so the package takes it out first and the rest of the text types.
 - **The web:**
   - **Keys and pointers are the canvas's while it has the focus.** Keys typed in the page's text field beside it are
     the page's; a pointer down on the canvas focuses it, and holds the pointer until its up (pointer capture), as a
@@ -359,7 +361,7 @@ A window's system handles, holding its native record. It is a resource, and `Cop
     pressure the window says a pointer holds, a pen's fields, pairing per pointer and button, cancels, a focus change
     cancelling contacts in the order they went down, 16 pointers held at once, the room kept for a cancel, and
     scrolls by unit;
-  - GLFW's own focus path on a hidden system window, driven by Win32 messages sent to it, so it never takes the focus:
+  - GLFW's own focus path on a hidden system window, driven by the system's own events sent to it, so it never takes the focus:
     GLFW's ups after the focus callback dropped, a key released once, either way;
   - the plain values;
   - the times (`tests/src/times.kama`), on a headless window: a posted time kept as given; the newest sample's time
@@ -368,15 +370,15 @@ A window's system handles, holding its native record. It is a resource, and `Cop
     cancel and the lock it gives back at the `Focus`'s time; a posted pad's events at its sample's; a pad's reading at
     its events' time (`padAt`), a reading that moves only a stick too, a release's at the release's, a posted one
     after a call at its own, and a slot no reading reached, or past the slots, at 0; and a call's releases and lock at
-    the call's time. Natively, on a hidden window driven by Win32 messages, a key, typed text, a
+    the call's time. Natively, on a hidden window driven by the system's own events, a key, typed text, a
     mouse move, the wheel, a close request, a resize and a focus loss each at the moment its callback ran, the leave
     Windows posts after a move at the pump's, and a system pad, its reading and an empty slot's at the moment the pump
     read it, its events at exactly its reading's;
-  - the scalar values (`tests/src/scalar.kama`), on a hidden window driven by Win32 messages, each end alone: a
+  - the scalar values (`tests/src/scalar.kama`), on a hidden window driven by the system's own events, each end alone: a
     surrogate, a value one past U+10FFFF and the largest `WM_UNICHAR` carries put no `Text` record in the ring, read
     in C before the program reads it, while U+10FFFF and U+E000 do; through the whole path, such a value types nothing
     and the program goes on, and U+1F600 types; and a record of such a value put into the ring past the seam is
-    skipped, the next event coming out;
+    skipped, the next event coming out; and on macOS a text with half a pair in it types every whole character around;
   - the names (`tests/src/names.kama`): every `Key`, `PadButton`, `PadAxis` and `PointerButton` read from its name and
     written as it, against a table of names and numbers in the test, a misspelling of each refused with the names
     listed, and a key's number refused in its name's place;
@@ -385,7 +387,7 @@ A window's system handles, holding its native record. It is a resource, and `Cop
     reading it as closed, copies, either drop order, and an adopted handle;
   - a handle's pixel size: the window's while it is open, 0 × 0 closed or adopted;
   - a system window, and its handle outliving it, still a window and hidden, and its handle's pixel size through a
-    resize the system makes, through Win32 hooks of the tests' own;
+    resize the system makes, through the tests' own hooks on each system (Win32, X11, Cocoa);
   - the options: an unfocused window shown without taking the foreground, and, on hidden windows read through GLFW's
     `FOCUS_ON_SHOW`, an unfocused open asking for no focus and a plain open after it asking for the focus again, and
     `openIn` opening a system window, its canvas unused;

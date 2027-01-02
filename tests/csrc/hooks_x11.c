@@ -297,6 +297,8 @@ int32_t windowtests_send_unichar(void *xid, uint32_t codepoint) {
     return 1;
 }
 
+int32_t windowtests_send_mixed(void *xid) { (void)xid; return -1; }
+
 int32_t windowtests_send_char(void *xid, int32_t codepoint) { return windowtests_send_unichar(xid, (uint32_t)codepoint); }
 
 // WIN-27. A window's record is GLFW's user pointer (winseam.c's `of`).

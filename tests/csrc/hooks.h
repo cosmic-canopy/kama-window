@@ -6,21 +6,22 @@
 #include <stdint.h>
 
 // The window in each question here is a `NativeWindow.window()`: an HWND on Windows (hooks.c), an X11 window on Linux
-// (hooks_x11.c, WIN-12). Elsewhere a question is not answered, and says -1.
+// (hooks_x11.c), an NSWindow on macOS (hooks_cocoa.m; WIN-12). On the web a question is not answered, and says -1.
 //
 // 1 when `hwnd` is still a window, 0 when it is not.
 int32_t windowtests_is_window(void *hwnd);
 // 1 when `hwnd` is shown, 0 when it is hidden.
 int32_t windowtests_is_visible(void *hwnd);
-// Whose windows the questions here are answered for: 1 Win32's, 2 X11's, 0 none's.
+// Whose windows the questions here are answered for: 1 Win32's, 2 X11's, 3 Cocoa's, 0 none's.
 int32_t windowtests_system(void);
-// 1 when `hwnd` is the foreground window, the one taking the keyboard; 0 when not.
+// 1 when `hwnd` is the foreground window, the one taking the keyboard, or, on macOS, when the program is the frontmost
+// one, whose windows do; 0 when not.
 int32_t windowtests_is_foreground(void *hwnd);
 // GLFW's FOCUS_ON_SHOW on the GLFW window behind `hwnd`: 1 when showing it would take the focus, 0 when not; -1 when no
 // GLFW window is behind it.
 int32_t windowtests_focus_on_show(void *hwnd);
 // 1 when `hwnd` tells an X11 window manager to leave the focus where it is as it is shown (_NET_WM_USER_TIME at 0), 0
-// when it does not; -1 on Windows, where the window itself decides.
+// when it does not; -1 on Windows and macOS, where the window itself decides.
 int32_t windowtests_asks_no_focus(void *hwnd);
 // The tests as X11's window manager (1) or not (0), where none runs (Xvfb): 1 when they are, or were; 0 when the server
 // has one already, a desktop's. -1 off X11. And what the last window shown had asked it for by the time it was: 1 for no
@@ -30,19 +31,20 @@ int32_t windowtests_managed_asked(void);
 // Whether the windows opened from now on are shown (`winseam_show_windows`).
 void windowtests_shown_next(int32_t shown);
 // Sends `hwnd` a key as the system would, a letter's virtual key `vk` with its scan code: WM_KEYDOWN, or WM_KEYUP when
-// `up`; X11's KeyPress or KeyRelease, whose press also types its text. GLFW handles it before the call returns, whether or
+// `up`; X11's KeyPress or KeyRelease, or Cocoa's key event, whose press also types its text. GLFW handles it before the call returns, whether or
 // not the window has the focus. 1 when sent.
 int32_t windowtests_send_key(void *hwnd, int32_t vk, int32_t up);
-// Sends `hwnd` WM_SETFOCUS when `focused`, else WM_KILLFOCUS; X11's FocusIn or FocusOut: GLFW runs its focus path, while
+// Sends `hwnd` WM_SETFOCUS when `focused`, else WM_KILLFOCUS; X11's FocusIn or FocusOut; Cocoa's two
+// calls of the window's delegate: GLFW runs its focus path, while
 // the window neither takes nor gives up the real focus. 1 when sent.
 int32_t windowtests_send_focus(void *hwnd, int32_t focused);
 // Sets `hwnd`'s size to `width` × `height` without moving, raising or activating it: Win32's outer size, whose WM_SIZE
 // GLFW's window procedure takes, and its framebuffer callback runs at the next pump; X11's inner one, whose
-// ConfigureNotify is taken here. 1 when set.
+// ConfigureNotify is taken here, and Cocoa's. 1 when set.
 int32_t windowtests_resize(void *hwnd, int32_t width, int32_t height);
 // WIN-26: more of the system's messages, each sent so GLFW's callback runs before the send returns: a typed character,
 // the mouse moved to `x`, `y` in the client area (entering it first), a wheel's notches (`delta` in WHEEL_DELTA units),
-// and a close request. The mouse leaving is X11's alone: Windows posts its own after the move.
+// and a close request. The mouse leaving is X11's and Cocoa's: Windows posts its own after the move.
 int32_t windowtests_send_char(void *hwnd, int32_t codepoint);
 int32_t windowtests_send_mouse_move(void *hwnd, int32_t x, int32_t y);
 int32_t windowtests_send_mouse_leave(void *hwnd);
@@ -50,8 +52,11 @@ int32_t windowtests_send_wheel(void *hwnd, int32_t delta);
 int32_t windowtests_send_close(void *hwnd);
 // WIN-27: a code point that is no Unicode scalar value. WM_UNICHAR is what an input method may send, and GLFW 3.5.1 hands
 // its value to the char callback unchecked, where WM_CHAR joins surrogates first; on X11 it hands on a key's text and a
-// keysym's code point as unchecked (hooks_x11.c). 1 when sent.
+// keysym's code point as unchecked (hooks_x11.c); on macOS it takes them from an input method's string. 1 when sent.
 int32_t windowtests_send_unichar(void *hwnd, uint32_t codepoint);
+// What an input method on macOS commits, one string: "a", half a pair, "b", the other half alone, a whole pair (U+1F600),
+// "c", and half a pair at its end. 1 when sent; -1 elsewhere, where each character is an event of its own.
+int32_t windowtests_send_mixed(void *hwnd);
 // The seam's own end, read past `eventOf`: sends the code point, then takes every record from the window's ring in C,
 // before the program reads one. The count of Text records, and the first one's value in `*first`.
 int32_t windowtests_unichar_ring(void *hwnd, uint32_t codepoint, int32_t *first);

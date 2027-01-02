@@ -202,13 +202,17 @@ ranEvery() {
     fi
 }
 
-# On Windows and Linux a native run skips nothing: each case that drives a window by the system's own events, or reads
-# SDL's virtual pad, skips on macOS alone (WIN-12), saying so, so one skipped here never ran. KAMA_WINDOW_NO_DISPLAY's
-# skips are a runner's choice, and under a desktop's own window manager the tests cannot be one.
+# A native run skips nothing its system answers, and each of the three answers every case but SDL's virtual pad and its
+# mappings, which a Mac has none of yet (WIN-12), so any other skipped here never ran. KAMA_WINDOW_NO_DISPLAY's skips are a
+# runner's choice, and under a desktop's own window manager the tests cannot be one.
+systemOf() { case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo Windows ;; Linux) echo Linux ;; Darwin) echo macOS ;; esac; }
 systemRan() {
-    local log="$1" leg="$2" host skipped
-    case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) host=Windows ;; Linux) host=Linux ;; *) return 0 ;; esac
-    skipped="$(tr -d '\r' < "$log" | grep '^skip ' | grep -v -e 'KAMA_WINDOW_NO_DISPLAY' -e 'a window manager is running' || true)"
+    local log="$1" leg="$2" host skipped notHere='KAMA_WINDOW_NO_DISPLAY'
+    host="$(systemOf)"
+    [ -n "$host" ] || return 0
+    [ "$host" != macOS ] || notHere='SDL is vendored on Windows and Linux so far'
+    skipped="$(tr -d '\r' < "$log" | grep '^skip ' \
+        | grep -v -e 'KAMA_WINDOW_NO_DISPLAY' -e 'a window manager is running' -e "$notHere" || true)"
     if [ -n "$skipped" ]; then
         echo "FAIL $leg skipped a case on $host, where only another system's skip:"
         echo "$skipped"
@@ -237,9 +241,10 @@ gateCase "a failed build shows its log's end, then is named, and the gate goes o
     "$(failed=0; buildFailed "the crafted program" tests/out/crafted-build.log; echo "failed=$failed")"
 printf 'ok   a\nskip a case (KAMA_WINDOW_NO_DISPLAY is set)\r\n' > tests/out/crafted-skips.log
 printf 'skip what was asked: a window manager is running, and is told instead\r\n' >> tests/out/crafted-skips.log
-case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) host=Windows ;; Linux) host=Linux ;; *) host="" ;; esac
+host="$(systemOf)"
 case "$host" in
     ?*)
+        [ "$host" != macOS ] || printf "skip SDL's virtual pad (SDL is vendored on Windows and Linux so far, WIN-12)\n" >> tests/out/crafted-skips.log
         gateCase "on $host, a native run whose only skips are the runner's choice or its desktop's ran every case" \
             "ok   crafted skipped nothing on $host"$'\n'"failed=0" \
             "$(failed=0; systemRan tests/out/crafted-skips.log crafted; echo "failed=$failed")"
@@ -247,11 +252,13 @@ case "$host" in
         gateCase "on $host, a native run that skips a case for another system fails, naming it" \
             "FAIL crafted skipped a case on $host, where only another system's skip:"$'\n'"skip the focus cases: another system answers them"$'\n'"failed=1" \
             "$(failed=0; systemRan tests/out/crafted-skips.log crafted; echo "failed=$failed")" ;;
-    *)
-        printf 'skip the focus cases: another system answers them\n' >> tests/out/crafted-skips.log
-        gateCase "on macOS, a skip for another system is the platform's" "failed=0" \
-            "$(failed=0; systemRan tests/out/crafted-skips.log crafted; echo "failed=$failed")" ;;
 esac
+if [ "$host" != macOS ]; then
+    printf "skip SDL's virtual pad (SDL is vendored on Windows and Linux so far, WIN-12)\n" > tests/out/crafted-skips.log
+    gateCase "on $host, which has SDL, a run that skips its virtual pad fails" \
+        "FAIL crafted skipped a case on $host, where only another system's skip:"$'\n'"skip SDL's virtual pad (SDL is vendored on Windows and Linux so far, WIN-12)"$'\n'"failed=1" \
+        "$(failed=0; systemRan tests/out/crafted-skips.log crafted; echo "failed=$failed")"
+fi
 # A log far past any pipe's size, its build line first, as a run's is: read through a pipe, `grep -q` cut the writer
 # off and pipefail failed the line found (macOS's runner).
 { echo "build: debug"; head -c 2000000 /dev/zero | tr '\0' x | fold -w 100; } > tests/out/crafted-long.log

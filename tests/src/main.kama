@@ -259,15 +259,14 @@ unsafe fn void systemWindow(ref Tally t) {
                 else if (windowtests_is_window(hwnd: n.window()) != 1) { why = "the X server has no such window"; }
                 t.verdict(name: "a system window's handle is X11's: its display, and the window the server knows", why: why);
             } else {
-                // macOS: Cocoa's handle comes with WIN-12's other half, which turns this case red and holds it as
-                // Win32's and X11's are held.
-                bool none = match (n.kind()) { case None: true; case Win32: false; case X11: false; case Wayland: false;
-                                             case Cocoa: false; case Canvas: false; };
-                if (none && !has) { t.verdict(name: "on macOS, a system window has no native handle yet (WIN-12)", why: ""); }
-                else {
-                    t.verdict(name: "on macOS, a system window has no native handle yet (WIN-12)",
-                              why: "it has one: hold it as Win32's is held");
-                }
+                // Cocoa's has no display: a program has one connection to the window server, AppKit's own.
+                bool cocoa = match (n.kind()) { case Cocoa: true; case None: false; case Win32: false; case X11: false;
+                                                case Wayland: false; case Canvas: false; };
+                string why = "";
+                if (!cocoa) { why = "its kind is not Cocoa"; }
+                else if (n.display() != null) { why = "it has a display"; }
+                else if (windowtests_is_window(hwnd: n.window()) != 1) { why = "the program has no such NSWindow"; }
+                t.verdict(name: "a system window's handle is Cocoa's: an NSWindow the program has, and no display", why: why);
             }
         }
         case Err(error: e): {

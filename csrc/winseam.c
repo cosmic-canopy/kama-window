@@ -27,6 +27,10 @@
 #include <X11/Xatom.h>
 #define GLFW_EXPOSE_NATIVE_X11
 #include <GLFW/glfw3native.h>
+#elif defined(__APPLE__)
+#define GLFW_EXPOSE_NATIVE_COCOA
+#include <GLFW/glfw3native.h>
+void winseam_cocoa_prepare(void *ns_window);   // csrc/winseam_cocoa.m
 #endif
 #endif
 
@@ -1314,6 +1318,9 @@ winseam_window *winseam_open(const char *title, int32_t width, int32_t height, i
         if (g_show) glfwShowWindow(w->glfw);   // and takes the focus, or not, as FOCUS_ON_SHOW says
     }
 #endif
+#if defined(__APPLE__)
+    winseam_cocoa_prepare(glfwGetCocoaWindow(w->glfw));
+#endif
     glfwSetWindowUserPointer(w->glfw, w);
     glfwSetKeyCallback(w->glfw, on_key);
     glfwSetCharCallback(w->glfw, on_char);
@@ -1394,13 +1401,15 @@ static void set_cursor(winseam_window *w, int32_t mode, uint64_t at) {
     }
 }
 
-// Cocoa's, and Wayland's on Linux, come with their halves of WIN-12.
+// Wayland's, on Linux, comes with WIN-12.
 int32_t winseam_native_kind(winseam_window *w) {
     if (w->glfw == NULL) return 0;
 #if defined(_WIN32)
     return 1;
 #elif defined(__linux__)
     return on_x11() ? 2 : 0;
+#elif defined(__APPLE__)
+    return 4;
 #else
     return 0;
 #endif
@@ -1417,13 +1426,15 @@ void *winseam_native_display(winseam_window *w) {
 #endif
 }
 
-// X11's window is a number, not an address: it is the pointer's value.
+// X11's window is a number, not an address: it is the pointer's value. Cocoa's is an NSWindow the GLFW window owns.
 void *winseam_native_window(winseam_window *w) {
     if (w->glfw == NULL) return NULL;
 #if defined(_WIN32)
     return (void *)glfwGetWin32Window(w->glfw);
 #elif defined(__linux__)
     return on_x11() ? (void *)(uintptr_t)glfwGetX11Window(w->glfw) : NULL;
+#elif defined(__APPLE__)
+    return (void *)glfwGetCocoaWindow(w->glfw);
 #else
     return NULL;
 #endif

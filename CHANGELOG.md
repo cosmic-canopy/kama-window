@@ -14,8 +14,14 @@ package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   rumble, the mapping database (its 748 Linux lines), `addPadMappings` and the raw view, where a program read none. A
   build needs no package more, and a program runs without udev. 340 cases under Xvfb.
 
+- **Cocoa's handle** (WIN-12, 2027-01-02): on macOS `nativeHandle()` answers `NativeKind::Cocoa` and the window's
+  `NSWindow*`, where it answered `None`, so a GPU surface can be made on the window. `tests/` runs on macOS the cases it
+  ran on Win32 and X11 alone, but the gamepads': 313, where it ran 264.
+
 ### Fixed
 
+- **On macOS, text holding half a surrogate pair stopped the program for good:** GLFW takes such text in a loop that never
+  passes it. The half pair now types nothing, as on every system, and the text around it types (WIN-12, 2027-01-02).
 - **On X11 a window opened with `focused` false took the focus** under a window manager that gives it to a new window
   (GNOME's does). It now asks for none before it is shown (WIN-12, 2027-01-01). A program needs no change.
 

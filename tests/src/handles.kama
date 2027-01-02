@@ -155,10 +155,7 @@ unsafe fn void systemSize(ref Tally t) {
             Size first = w.framebufferSize();
             t.verdict(name: "a system window's handle answers its pixel size, as the window does",
                       why: sameSize(got: n.framebufferSize(), want: first));
-            if (windowtests_resize(hwnd: n.window(), width: 300, height: 220) < 0) {
-                println(s: "skip a system resize through the handle: no system here answers it yet (WIN-12)");
-                return;
-            }
+            windowtests_resize(hwnd: n.window(), width: 300, height: 220);
             w.pump();
             Size later = w.framebufferSize();
             string why = sameSize(got: n.framebufferSize(), want: later);
@@ -172,7 +169,7 @@ unsafe fn void systemSize(ref Tally t) {
 }
 
 // A system window closed while its handle lives: hidden at once, still a window until the handle goes, and a second
-// window's close meanwhile does not end GLFW under it. Win32 and X11 answer the questions; on macOS they are skipped.
+// window's close meanwhile does not end GLFW under it.
 @compileFor(!ARCH_WASM32)
 unsafe fn void systemHandles(ref Tally t) {
     string skip = envOr(name: "KAMA_WINDOW_NO_DISPLAY", dflt: "");
@@ -188,7 +185,6 @@ unsafe fn void systemHandles(ref Tally t) {
             if (n.isOpen()) { t.verdict(name: "a closed system window's handle says it is closed", why: "it says open"); }
             else { t.verdict(name: "a closed system window's handle says it is closed", why: ""); }
             t.verdict(name: "a closed system window's handle has no pixel size", why: noSize(got: n.framebufferSize()));
-            if (windowtests_is_window(hwnd: hwnd) < 0) { println(s: "skip what the system says of a held window: none here answers yet (WIN-12)"); return; }
             int32 alive = windowtests_is_window(hwnd: hwnd);
             if (alive == 1) { t.verdict(name: "a closed system window stays a window while its handle holds it", why: ""); }
             else { t.verdict(name: "a closed system window stays a window while its handle holds it", why: "it was destroyed"); }
