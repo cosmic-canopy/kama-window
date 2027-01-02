@@ -9,7 +9,7 @@ static void (*g_insert)(id, SEL, id, NSRange);   // GLFW's own
 
 // The text an input method commits, without a surrogate that has no other half. GLFW 3.5.1 takes the text a character at a
 // time and never passes one NSString cannot encode, so a lone surrogate held the program for good (`insertText:`, its
-// cocoa_window.m; the same on its main branch on 2027-01-02). It types nothing, as on every system (WIN-27).
+// cocoa_window.m; the same on its main branch on 2027-01-01). It types nothing, as on every system (WIN-27).
 static void insert_whole(id view, SEL command, id text, NSRange replaced) {
     NSString *given = [text isKindOfClass:[NSAttributedString class]] ? [(NSAttributedString *)text string] : (NSString *)text;
     NSMutableString *whole = nil;

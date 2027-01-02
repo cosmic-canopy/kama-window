@@ -949,7 +949,7 @@ handles beyond Win32, X11 and Cocoa (Wayland), and GLFW's Wayland backend. kama 
      machine: the tests' resize took the first change of size for its own, and failed 5 runs of 15. It now waits until
      the size asked has stayed (`windowtests_resize`): 40 of 40.
 
-15. **Built on 2027-01-02: Cocoa's handle, and the system cases on macOS (WIN-12's macOS half, its first part)** (kama
+15. **Built on 2027-01-01: Cocoa's handle, and the system cases on macOS (WIN-12's macOS half, its first part)** (kama
    0.9.1523, the Mac).
    - **The handle is GLFW's own:** kind `Cocoa` and `glfwGetCocoaWindow()`, an `NSWindow*`, with no display. The
      `CAMetalLayer` a GPU draws into is not the window's to make: whoever makes the surface puts one on the window's view.
