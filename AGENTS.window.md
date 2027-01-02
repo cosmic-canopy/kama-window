@@ -967,7 +967,7 @@ handles beyond Win32, X11 and Cocoa (Wayland), and GLFW's Wayland backend. kama 
      leave is an event of its own, as on X11.
    - **The gate fails a Mac's native run that skips a case,** but for SDL's virtual pad and its mappings.
    - **Objective-C here compiles with ARC and without,** since a program's `objcflags` reach a package's sources.
-   - **Mutations: 15 of 15 caught,** nine of them as the hang or the crash they bring back.
+   - **Mutations: 15 of 15 caught,** eight of them as the hang or the crash they bring back.
 
 ## Rules
 
