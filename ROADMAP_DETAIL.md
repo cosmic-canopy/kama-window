@@ -35,6 +35,25 @@ replugged pad twice, so the package turns XInput off itself while GameInput is u
 DirectInput's init check `SDL_UsingGameInputForXInputControllers()`); no release has it yet (3.4.20, 2026-11-03).
 When one does, the vendored SDL moves to it and the package's switch goes, with the duplicate's test kept.
 
+<a id="minimised"></a>
+## WIN-30: a minimised window says so
+
+**What drives it:** on Win32 a minimised window has no area, so `@kama/gpu` answers `NoArea` and a program skips the
+frame. On X11 it keeps its size and goes on taking frames at full cost: measured on 2027-01-01 for `@kama/gpu`'s GPU-11,
+GNOME keeps a minimised window mapped, and wgpu answers `Occluded` on Metal alone. Only the window's owner can say it is
+minimised. kyoten's owner took it on 2027-01-01 (kyoten's target-platforms.md § Decided).
+
+**How others have it, read at source that day:** Godot 4.6 reads X11's `_NET_WM_STATE_HIDDEN`, and its `window_can_draw`
+is then false; SDL 3.4 sends `WINDOW_MINIMIZED` and `WINDOW_OCCLUDED`; winit sends `Occluded` from X11's
+VisibilityNotify; raylib's loop stops while its window is minimised.
+
+- **Where it starts:** GLFW's own iconify callback and `GLFW_ICONIFIED`, which the vendored GLFW has on Win32, X11 and
+  Cocoa. On the web a page's visibility is `std::app`'s `Suspended`.
+- **Open, asked when it comes up:** whether the window says it as an `Event`, as a method, or both; and whether a window
+  wholly covered says it too, which GLFW does not tell.
+- **Done:** a window minimised and restored behind the program's back says each once on Win32, X11 and macOS, and
+  `@kama/graphics` draws nothing into a minimised one.
+
 <a id="ime"></a>
 ## WIN-5: text input turned on and off, IME composition, and an on-screen keyboard
 

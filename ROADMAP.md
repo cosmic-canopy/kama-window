@@ -10,7 +10,7 @@
 > **`WIN-<n>` is a permanent id, not a position.** It is assigned once, from the counter below, which the same edit
 > bumps; it is never reused or renumbered, and a shipped row's id retires with it.
 
-**Next id: WIN-30**
+**Next id: WIN-31**
 
 **Several machines work this list,** as kama's and kyoten's (the owner, 2026-12-08: "claiming tasks before
 pushing. We have been doing that on kama"). A row one of them is building starts with *Claimed: <machine>,
@@ -31,6 +31,7 @@ a page can do with a canvas, a program can do with a window on every platform.
 |---|---|---|
 | WIN-23 | **SDL's own switch from XInput to GameInput**: when an SDL release has it, the vendored SDL moves to it and the gamepads' stopgap goes | [detail](ROADMAP_DETAIL.md#sdl-gameinput-fix) |
 | WIN-22 | **A pad's motion sensors, touchpad and lights**: natively through SDL3, on the web only through WebHID | [detail](ROADMAP_DETAIL.md#pad-sensors) |
+| WIN-30 | **A minimised window says so**, natively, so a program stops drawing into one; on X11 nothing else tells it | [detail](ROADMAP_DETAIL.md#minimised) |
 | WIN-5 | **Text input turned on and off**: IME composition, and an on-screen keyboard where no physical one is | [detail](ROADMAP_DETAIL.md#ime) |
 | WIN-17 | **Keyboards beyond the US layout**: their extra keys named, and each key's label in the player's layout | [detail](ROADMAP_DETAIL.md#international-keys) |
 | WIN-6 | **The clipboard** | [detail](ROADMAP_DETAIL.md#clipboard) |
